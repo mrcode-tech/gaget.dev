@@ -263,11 +263,15 @@ describe("website builder domain", () => {
   });
 
   it("requires every declared image placeholder and sample configuration", () => {
-    const page = insertSample(activePage(createProject(projectInput)), CATALOGUE.find(sample => sample.id === "product-grid-editorial")!);
-    const instance = page.instances[0];
-    const invalid = { ...page, instances: [{ ...instance, placeholders: {}, configuration: {} }] };
-    expect(validatePageComposition(invalid)).toContain("An image field is missing its purpose placeholder.");
-    expect(validatePageComposition(invalid)).toContain("A component is missing configuration: columns.");
+    const imagePage = insertSample(activePage(createProject(projectInput)), CATALOGUE.find(sample => sample.id === "hero-editorial")!);
+    const imageInstance = imagePage.instances[0];
+    const missingPlaceholder = { ...imagePage, instances: [{ ...imageInstance, placeholders: {} }] };
+    expect(validatePageComposition(missingPlaceholder)).toContain("An image field is missing its purpose placeholder.");
+
+    const configuredPage = insertSample(activePage(createProject(projectInput)), CATALOGUE.find(sample => sample.id === "product-grid-editorial")!);
+    const configuredInstance = configuredPage.instances[0];
+    const missingConfiguration = { ...configuredPage, instances: [{ ...configuredInstance, configuration: {} }] };
+    expect(validatePageComposition(missingConfiguration)).toContain("A component is missing configuration: columns.");
   });
 
   it("keeps desktop on shared configuration and restricts overrides to tablet and mobile", () => {
