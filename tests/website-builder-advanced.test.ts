@@ -3,7 +3,7 @@ import {
   activePage, CATALOGUE, createProject, insertSample, markMissionsForReview,
 } from "@/lib/website-builder/model";
 import {
-  applyIdentityDraft, attachSessionAsset, buildBlueprintPayload, createIdentityDraft, createPage, deletePageWithResolution,
+  addSharedSiteElement, applyIdentityDraft, attachSessionAsset, buildBlueprintPayload, createIdentityDraft, createPage, createPageFromStarter, deletePageWithResolution,
   duplicatePage, evaluateIdentity, evaluateProjectQuality, findPageReferences, getReadinessSummary, getProgressSummary,
   normalizePageRoute, registerSessionAsset, removeSessionAsset, renderMarkdownHandoff, reorderPage,
   setContentPlaceholderPurpose, setContentStatus, stableSerialize, updateImageSlotMetadata,
@@ -192,6 +192,41 @@ describe("website builder advanced domain contracts", () => {
     const completed = { ...project, missions: project.missions.map(mission => ({ ...mission, status: "Complete" as const })), finalReviewConfirmed: true };
     expect(buildBlueprintPayload(completed).status).toBe("Complete");
     expect(buildBlueprintPayload({ ...completed, missions: completed.missions.map((mission,index)=>index===0?{...mission,status:"Needs review" as const}:mission) }).status).toBe("Incomplete");
+  });
+
+  it("creates pages from explicit starters and attaches shared elements to every page", () => {
+    let project = createProject(input);
+    const starter = createPageFromStarter(project, "About", "/about", "about");
+    expect(starter.ok).toBe(true);
+    if (!starter.ok) return;
+    project = starter.value;
+    const about = project.pages.find(page => page.slug === "/about")!;
+    expect(about.instances.map(instance => instance.sampleId)).toEqual(["hero-minimal", "story-split", "team-grid"]);
+    const header = addSharedSiteElement(project, {
+      role: "header", sampleId: "header-editorial", sampleVersion: "1.0.0",
+      content: { brand: "North Studio" }, configuration: {},
+    });
+    expect(header.ok).toBe(true);
+    if (!header.ok) return;
+    expect(header.value.pages.every(page => page.sharedElementReferences?.length === 1)).toBe(true);
+    const updated = updateSharedSiteElementContent(header.value, header.value.sharedElements![0].id, "brand", "North Studio Studio");
+    expect(updated.ok).toBe(true);
+    if (updated.ok) {
+      expect(updated.value.sharedElements![0].content.brand).toBe("North Studio Studio");
+      expect(removeSharedSiteElement(updated.value, updated.value.sharedElements![0].id).pages.every(page => !page.sharedElementReferences?.length)).toBe(true);
+    }
+  });
+
+  it("requires a valid primary visitor action only when the user marks it required", () => {
+    const project = createProject(input);
+    const page = project.pages[0];
+    const optional = updatePrimaryVisitorAction(project, page.id, { label: "Explore", applicability: "optional", destinationKind: "externalUrl" });
+    expect(optional.ok).toBe(true);
+    if (!optional.ok) return;
+    expect(evaluateProjectQuality(optional.value).some(finding => finding.ruleId === "homepage.primary-action.incomplete")).toBe(false);
+    const required = updatePrimaryVisitorAction(optional.value, page.id, { applicability: "required" });
+    expect(required.ok).toBe(true);
+    if (required.ok) expect(evaluateProjectQuality(required.value).some(finding => finding.ruleId === "homepage.primary-action.incomplete")).toBe(true);
   });
 
   it("serializes deterministically and includes page, breakpoint, content, and media details in Markdown", () => {
