@@ -47,24 +47,53 @@ export type Sample = {
   layout: "hero" | "cards" | "split" | "banner" | "footer";
   rendererKey: string;
 };
+export type ContentStatus = "final" | "draft" | "placeholder" | "missing";
+export type ImageMeaning = "informative" | "decorative" | "notYetClassified";
+export type ImageSlotMetadata = { altText: string; meaning: ImageMeaning; presentationPreset?: string };
+export type NavigationDestinationKind = "internalPage" | "externalUrl" | "contact" | "labelOnly";
+export type NavigationItem = {
+  id: string; label: string; order: number; destinationKind: NavigationDestinationKind;
+  destinationPageId?: string; destinationValue?: string; visibleOn: Breakpoint[];
+};
+export type SharedSiteElement = {
+  id: string; role: "header" | "navigation" | "footer" | "other";
+  sampleId: string; sampleVersion: string; content: Record<string, string>; configuration: Record<string, string>;
+};
+export type SessionAssetMetadata = {
+  id: string; fileName: string; mimeType: string; size: number; width: number; height: number;
+  altText: string; createdAtSessionOrder: number;
+};
 export type Instance = {
   id: string;
   sampleId: string;
   sampleVersion: string;
   type: string;
   content: Record<string, string>;
+  contentStatus?: Record<string, ContentStatus>;
   configuration: Record<string, string>;
   placeholders: Record<string, { purpose: string; assetId?: string }>;
+  imageMetadata?: Record<string, ImageSlotMetadata>;
 };
 export type ResponsiveLayout = { order: string[]; hidden: string[]; presentation?: Record<string, Record<string, string>> };
-export type Page = { id: string; name: string; slug: string; instances: Instance[]; layouts: Record<Breakpoint, ResponsiveLayout> };
+export type Page = {
+  id: string; name: string; slug: string; instances: Instance[]; layouts: Record<Breakpoint, ResponsiveLayout>;
+  kind?: "home" | "standard"; purpose?: string; description?: string;
+  metadata?: { title: string; description: string }; sharedElementReferences?: string[];
+};
 export type MissionStatus = "Not started" | "In progress" | "Complete" | "Needs review";
 export type Mission = { id: string; title: string; level: number; status: MissionStatus; notNeeded: boolean };
-export type Identity = { palette: string; primary: string; background: string; surface: string; text: string; accent: string; font: string };
+export type Identity = {
+  palette: string; primary: string; background: string; surface: string; text: string; accent: string; font: string;
+  direction?: string; headingFont?: string; bodyFont?: string; typeScale?: "compact" | "balanced" | "expressive";
+  imageDirection?: string; buttonStyle?: "solid" | "outline" | "text"; spacing?: "compact" | "comfortable" | "spacious";
+  secondary?: string; mutedText?: string; border?: string;
+};
 export type Project = {
   id: string; name: string; businessType: string; purpose: string; audience: string;
   pages: Page[]; activePageId: string; identity: Identity; missions: Mission[];
   completedLevels: number[]; finalReviewConfirmed: boolean;
+  navigationItems?: NavigationItem[]; sharedElements?: SharedSiteElement[]; assets?: SessionAssetMetadata[];
+  identityDraft?: WebsiteIdentityOptions;
 };
 export type ProjectInput = { name: string; purpose: string; businessType?: string; audience?: string };
 export type InsertPosition = { placement: "start" | "end" | "before" | "after"; relativeToId?: string };
@@ -124,7 +153,8 @@ export function createProject(input: ProjectInput): Project {
   const errors = validateProjectInput(input);
   if (errors.length) throw new Error(errors.join(" "));
   const page: Page = {
-    id: createId("page"), name: "Home", slug: "/", instances: [],
+    id: createId("page"), name: "Home", slug: "/", kind: "home", purpose: input.purpose.trim(),
+    metadata: { title: input.name.trim(), description: input.purpose.trim() }, sharedElementReferences: [], instances: [],
     layouts: {
       desktop: { order: [], hidden: [], presentation: {} },
       tablet: { order: [], hidden: [], presentation: {} },
@@ -136,6 +166,7 @@ export function createProject(input: ProjectInput): Project {
     businessType: input.businessType?.trim() || "General website", audience: input.audience?.trim() || "",
     pages: [page], activePageId: page.id, identity: { ...PALETTES[0] },
     missions: DEFAULT_MISSIONS.map(m => ({ ...m })), completedLevels: [], finalReviewConfirmed: false,
+    navigationItems: [], sharedElements: [], assets: [],
   };
 }
 
@@ -252,9 +283,13 @@ export function createInstance(sample: Sample): Instance {
   return {
     id: createId("instance"), sampleId: sample.id, sampleVersion: sample.version, type: sample.type,
     content: Object.fromEntries(sample.fields.map(field => [field.id, field.defaultValue])),
+    contentStatus: Object.fromEntries(sample.fields.map(field => [field.id,
+      field.kind === "image" && field.placeholderPurpose ? "placeholder" : field.defaultValue.trim() ? "draft" : "missing"])),
     configuration: Object.fromEntries((sample.configuration ?? []).map(option => [option.id, option.defaultValue])),
     placeholders: Object.fromEntries(sample.fields.filter(field => field.kind === "image").map(field =>
       [field.id, { purpose: field.placeholderPurpose ?? field.label }])),
+    imageMetadata: Object.fromEntries(sample.fields.filter(field => field.kind === "image").map(field =>
+      [field.id, { altText: "", meaning: "notYetClassified" as const }])),
   };
 }
 
@@ -643,7 +678,8 @@ export function createAdditionalPage(project: Project, name: string, slug: strin
   if (!name.trim() || !normalized.slice(1) || project.pages.some(page => page.slug === normalized)) return project;
   const id = createId("page");
   const page: Page = {
-    id, name: name.trim(), slug: normalized, instances: [],
+    id, name: name.trim(), slug: normalized, kind: "standard", purpose: "", description: "",
+    metadata: { title: name.trim(), description: "" }, sharedElementReferences: [], instances: [],
     layouts: {
       desktop: { order: [], hidden: [], presentation: {} },
       tablet: { order: [], hidden: [], presentation: {} },
