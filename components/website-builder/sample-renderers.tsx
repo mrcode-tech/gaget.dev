@@ -1,4 +1,5 @@
 import { Component, type ComponentType, type ReactNode, type CSSProperties } from "react";
+import Image from "next/image";
 import { CATALOGUE, type Breakpoint, type Project, type Sample } from "@/lib/website-builder/model";
 import styles from "./sample-renderers.module.css";
 
@@ -20,7 +21,7 @@ function Placeholder({ label, tone = "#d8d2c7", src, assetId, assetUrls, altText
   const safeExternal = src && (src.startsWith("https://") || src.startsWith("http://") || src.startsWith("data:image/"));
   const safeSource = assetId ? assetUrls?.[assetId] : safeExternal ? src : undefined;
   return <div className="relative grid min-h-20 place-items-center overflow-hidden rounded-sm px-2 text-center text-[10px]" style={{ background: tone }}>
-    {safeSource ? <img src={safeSource} alt={decorative ? "" : (altText?.trim() || label)} loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" /> : <span role="img" aria-label={label}>{label}</span>}
+    {safeSource ? <Image src={safeSource} alt={decorative ? "" : (altText?.trim() || label)} fill sizes="100vw" unoptimized className="absolute inset-0 h-full w-full object-cover" /> : <span role="img" aria-label={label}>{label}</span>}
   </div>;
 }
 function Text({ children }: { children?: string }) { return <span>{children ?? ""}</span>; }
