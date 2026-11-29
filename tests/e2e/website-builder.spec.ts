@@ -128,7 +128,8 @@ test("complete website journey creates pages, shared elements, local media, prog
   await expect(page.getByRole("dialog", { name: "About page starter" })).toBeVisible();
   await expect(page.getByText("Story with image", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Create page with this starter" }).click();
-  await expect(page.getByRole("button", { name: "About", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "About", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Pages · 2/ })).toBeVisible();
 
   await page.getByRole("region", { name: "Desktop website canvas" }).getByRole("button").filter({ hasText: "Less, but considered" }).click();
   await page.getByLabel("Choose local image").setInputFiles({
@@ -300,12 +301,15 @@ test("insertion positions and drag-and-drop ordering update the active breakpoin
   await page.getByLabel("Website purpose").fill("Show selected work and services.");
   await page.getByRole("button", { name: /Create my website/ }).click();
 
-  const previews = page.getByRole("button", { name: "Preview", exact: true });
-  await previews.nth(0).click();
+  const editorialCard = page.locator("article").filter({ has: page.getByRole("checkbox", { name: "Compare Editorial split" }) });
+  await editorialCard.getByRole("button", { name: "Preview", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Editorial split" })).toBeVisible();
   await page.getByRole("button", { name: "Choose this design" }).click();
   await page.getByRole("button", { name: "Insert section" }).click();
 
-  await page.getByRole("button", { name: "Preview", exact: true }).nth(1).click();
+  const boldCard = page.locator("article").filter({ has: page.getByRole("checkbox", { name: "Compare Bold centered" }) });
+  await boldCard.getByRole("button", { name: "Preview", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Bold centered" })).toBeVisible();
   await page.getByRole("button", { name: "Choose this design" }).click();
   await page.getByLabel("Insertion position").selectOption("after");
   await page.getByLabel("Reference section").selectOption({ label: "Editorial split" });
