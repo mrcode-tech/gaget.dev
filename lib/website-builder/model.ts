@@ -72,6 +72,7 @@ export type Instance = {
   contentStatus?: Record<string, ContentStatus>;
   configuration: Record<string, string>;
   placeholders: Record<string, { purpose: string; assetId?: string }>;
+  placeholderPurposes?: Record<string, string>;
   imageMetadata?: Record<string, ImageSlotMetadata>;
 };
 export type ResponsiveLayout = { order: string[]; hidden: string[]; presentation?: Record<string, Record<string, string>> };
@@ -288,6 +289,8 @@ export function createInstance(sample: Sample): Instance {
     configuration: Object.fromEntries((sample.configuration ?? []).map(option => [option.id, option.defaultValue])),
     placeholders: Object.fromEntries(sample.fields.filter(field => field.kind === "image").map(field =>
       [field.id, { purpose: field.placeholderPurpose ?? field.label }])),
+    placeholderPurposes: Object.fromEntries(sample.fields.filter(field => field.placeholderPurpose).map(field =>
+      [field.id, field.placeholderPurpose ?? ""])),
     imageMetadata: Object.fromEntries(sample.fields.filter(field => field.kind === "image").map(field =>
       [field.id, { altText: "", meaning: "notYetClassified" as const }])),
   };
@@ -690,7 +693,13 @@ export function createAdditionalPage(project: Project, name: string, slug: strin
 }
 
 export function removePage(project: Project, pageId: string): Project {
-  if (project.pages.length <= 1 || !project.pages.some(page => page.id === pageId)) return project;
+  const target = project.pages.find(page => page.id === pageId);
+  if (project.pages.length <= 1 || !target || target.kind === "home" || target.slug === "/") return project;
+  const incomingContentReference = project.pages.some(page => page.instances.some(instance =>
+    Object.values(instance.content).some(value => value === "page:" + pageId)));
+  const incomingNavigationReference = (project.navigationItems ?? []).some(item =>
+    item.destinationKind === "internalPage" && item.destinationPageId === pageId);
+  if (incomingContentReference || incomingNavigationReference) return project;
   const pages = project.pages.filter(page => page.id !== pageId);
   return { ...project, pages, activePageId: project.activePageId === pageId ? pages[0].id : project.activePageId };
 }
