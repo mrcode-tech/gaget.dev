@@ -213,7 +213,21 @@ export function SampleRendererView(props: SampleRendererProps) {
     ? <ThreeCards {...props} sample={props.sample}/>
     : <Renderer {...props}/>;
   return (
-    <div className={styles.preview} data-breakpoint={props.breakpoint ?? "desktop"} data-responsive-columns={props.presentation?.columns}>
+    <div className={styles.preview}
+      data-breakpoint={props.breakpoint ?? "desktop"}
+      data-responsive-columns={props.presentation?.columns}
+      data-type-scale={props.identity.typeScale ?? "balanced"}
+      data-button-style={props.identity.buttonStyle ?? "solid"}
+      data-spacing={props.identity.spacing ?? "comfortable"}
+      data-image-direction={props.identity.imageDirection ?? "natural"}
+      style={{
+        "--wb-heading-font": props.identity.headingFont ?? props.identity.font,
+        "--wb-body-font": props.identity.bodyFont ?? props.identity.font,
+        "--wb-primary": props.identity.primary,
+        "--wb-secondary": props.identity.secondary ?? props.identity.accent,
+        "--wb-muted": props.identity.mutedText ?? "#59665c",
+        "--wb-border": props.identity.border ?? "#e5e2dc",
+      } as CSSProperties}>
       <SampleRendererErrorBoundary key={props.sample.id}>{content}</SampleRendererErrorBoundary>
     </div>
   );
