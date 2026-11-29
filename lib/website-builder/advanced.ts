@@ -388,7 +388,7 @@ export function removeSessionAsset(project: Project, assetId: string): CommandRe
   return { ok: true, value: { ...project, assets: (project.assets ?? []).filter(asset => asset.id !== assetId) } };
 }
 
-export function evaluateIdentity(identity: Identity): IdentityContrastFinding[] {
+export function evaluateIdentity(identity: Pick<Identity, "text" | "background" | "surface" | "mutedText" | "primary" | "accent" | "secondary" | "border">): IdentityContrastFinding[] {
   const roles: Array<{ role: string; foreground: string; background: string; required: number }> = [
     { role: "Body text on background", foreground: identity.text, background: identity.background, required: 4.5 },
     { role: "Body text on surface", foreground: identity.text, background: identity.surface, required: 4.5 },

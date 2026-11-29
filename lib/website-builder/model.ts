@@ -49,6 +49,7 @@ export type Sample = {
   accent: string;
   layout: "hero" | "cards" | "split" | "banner" | "footer";
   rendererKey: string;
+  identityCompatibility: IdentityCompatibility;
 };
 export type ContentStatus = "final" | "draft" | "placeholder" | "missing";
 export type ImageMeaning = "informative" | "decorative" | "notYetClassified";

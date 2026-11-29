@@ -1,6 +1,6 @@
 import { Component, type ComponentType, type ReactNode, type CSSProperties } from "react";
 import Image from "next/image";
-import { CATALOGUE, type Breakpoint, type Project, type Sample } from "@/lib/website-builder/model";
+import { CATALOGUE, type Breakpoint, type Identity, type Project, type Sample } from "@/lib/website-builder/model";
 import styles from "./sample-renderers.module.css";
 
 export type SampleRendererProps = {
