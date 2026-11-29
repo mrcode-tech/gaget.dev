@@ -39,7 +39,7 @@ export const FONT_PAIRINGS = [
 
 export type IdentityContrastFinding = { role: string; ratio: number | null; required: number; passes: boolean };
 export type PageReference = {
-  id: string; kind: "content" | "navigation"; pageId: string;
+  id: string; kind: "content" | "navigation" | "primaryAction"; pageId: string;
   instanceId?: string; fieldId?: string; navigationItemId?: string;
 };
 export type PageDeletionResolution = { action: "remove" | "retarget"; targetPageId?: string };
@@ -185,6 +185,10 @@ export function findPageReferences(project: Project, targetPageId: string): Page
   for (const item of project.navigationItems ?? []) if (item.destinationKind === "internalPage" && item.destinationPageId === targetPageId) {
     refs.push({ id: "navigation:" + item.id, kind: "navigation", pageId: targetPageId, navigationItemId: item.id });
   }
+  for (const page of project.pages) if (page.primaryVisitorAction?.destinationKind === "internalPage" &&
+      page.primaryVisitorAction.destinationPageId === targetPageId) {
+    refs.push({ id: "primary-action:" + page.id, kind: "primaryAction", pageId: page.id });
+  }
   return refs;
 }
 
@@ -201,16 +205,27 @@ export function deletePageWithResolution(project: Project, pageId: string, resol
       return { ok: false, error: "Choose an existing page as the new destination for every retargeted reference." };
     }
   }
-  const pages = project.pages.map(item => ({
-    ...item, instances: item.instances.map(instance => {
-      const content = { ...instance.content };
-      for (const ref of refs.filter(value => value.kind === "content" && value.instanceId === instance.id && value.pageId === item.id)) {
-        const resolution = resolutions[ref.id];
-        content[ref.fieldId!] = resolution.action === "remove" ? "" : "page:" + resolution.targetPageId;
-      }
-      return { ...instance, content };
-    }),
-  })).filter(item => item.id !== pageId);
+  const pages = project.pages.map(item => {
+    let primaryVisitorAction = item.primaryVisitorAction;
+    const primaryReference = refs.find(value => value.kind === "primaryAction" && value.pageId === item.id);
+    if (primaryReference && primaryVisitorAction) {
+      const resolution = resolutions[primaryReference.id];
+      primaryVisitorAction = resolution.action === "remove"
+        ? { ...primaryVisitorAction, applicability: "notApplicable", destinationPageId: undefined, destinationValue: undefined }
+        : { ...primaryVisitorAction, destinationPageId: resolution.targetPageId };
+    }
+    return {
+      ...item, primaryVisitorAction,
+      instances: item.instances.map(instance => {
+        const content = { ...instance.content };
+        for (const ref of refs.filter(value => value.kind === "content" && value.instanceId === instance.id && value.pageId === item.id)) {
+          const resolution = resolutions[ref.id];
+          content[ref.fieldId!] = resolution.action === "remove" ? "" : "page:" + resolution.targetPageId;
+        }
+        return { ...instance, content };
+      }),
+    };
+  }).filter(item => item.id !== pageId);
   const navigationItems = (project.navigationItems ?? []).flatMap(item => {
     if (item.destinationKind !== "internalPage" || item.destinationPageId !== pageId) return [item];
     const resolution = resolutions["navigation:" + item.id];
@@ -452,6 +467,11 @@ export function evaluateProjectQuality(project: Project): QualityFinding[] {
     });
     else routeMap.set(route, page);
     const action = page.primaryVisitorAction;
+    if (action?.destinationKind === "internalPage" && action.destinationPageId && !project.pages.some(candidate => candidate.id === action.destinationPageId)) {
+      findings.push({ id: findingId("homepage.primary-action.destination", page.id), ruleId: "homepage.primary-action.destination",
+        severity: "blocking", pageId: page.id, message: "The primary visitor action points to a page that no longer exists.",
+        correctionTarget: { pageId: page.id } });
+    }
     if (action?.applicability === "required") {
       const destinationValid = action.destinationKind === "internalPage"
         ? Boolean(action.destinationPageId && project.pages.some(candidate => candidate.id === action.destinationPageId))
@@ -576,6 +596,11 @@ export function renderMarkdownHandoff(project: Project): string {
       + " · " + (page.primaryVisitorAction.destinationKind === "internalPage"
         ? project.pages.find(candidate => candidate.id === page.primaryVisitorAction?.destinationPageId)?.slug ?? "[unresolved page]"
         : page.primaryVisitorAction.destinationValue ?? page.primaryVisitorAction.destinationKind));
+    if (page.primaryVisitorAction) lines.push("- Primary visitor action: " + (page.primaryVisitorAction.label || "[not labelled]")
+      + " · " + page.primaryVisitorAction.intent + " · " + page.primaryVisitorAction.applicability
+      + " · " + (page.primaryVisitorAction.destinationKind === "internalPage"
+        ? project.pages.find(candidate => candidate.id === page.primaryVisitorAction?.destinationPageId)?.slug ?? "[unresolved page]"
+        : page.primaryVisitorAction.destinationValue ?? page.primaryVisitorAction.destinationKind));
     for (const breakpoint of ["desktop", "tablet", "mobile"] as const) {
       lines.push("", "#### " + breakpoint[0].toUpperCase() + breakpoint.slice(1));
       for (const instanceId of page.layouts[breakpoint].order) {
@@ -589,6 +614,12 @@ export function renderMarkdownHandoff(project: Project): string {
         if (page.layouts[breakpoint].hidden.includes(instanceId)) lines.push("  - Visibility: hidden");
       }
     }
+  }
+  lines.push("", "## Shared website elements");
+  for (const element of project.sharedElements ?? []) {
+    const definition = getSampleById(element.sampleId);
+    lines.push("- **" + element.role + "**: " + (definition?.name ?? element.sampleId) + " (" + element.sampleId + "@" + element.sampleVersion + ")");
+    for (const [fieldId, value] of Object.entries(element.content)) lines.push("  - " + fieldId + ": " + (value || "[empty]"));
   }
   lines.push("", "## Shared website elements");
   for (const element of project.sharedElements ?? []) {
@@ -744,7 +775,11 @@ export function removeSharedSiteElement(project: Project, elementId: string): Pr
 }
 
 export function addSharedSiteElement(project: Project, element: Omit<SharedSiteElement, "id">): CommandResult<Project> {
-  if (!getSampleById(element.sampleId)) return { ok: false, error: "Choose a published catalogue sample." };
+  const definition = getSampleById(element.sampleId);
+  if (!definition) return { ok: false, error: "Choose a published catalogue sample." };
+  if ((element.role === "header" && definition.type !== "header") || (element.role === "footer" && definition.type !== "footer")) {
+    return { ok: false, error: "Choose a catalogue design that matches the shared element role." };
+  }
   if ((project.sharedElements ?? []).some(item => item.role === element.role)) return { ok: false, error: "A shared element already exists for this role." };
   const created: SharedSiteElement = {
     ...element, id: id("shared-element"), content: { ...element.content }, configuration: { ...element.configuration },
