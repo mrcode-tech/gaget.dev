@@ -1,4 +1,4 @@
-import { Component, type ComponentType, type ReactNode } from "react";
+import { Component, type ComponentType, type ReactNode, type CSSProperties } from "react";
 import { CATALOGUE, type Breakpoint, type Project, type Sample } from "@/lib/website-builder/model";
 import styles from "./sample-renderers.module.css";
 
@@ -27,19 +27,19 @@ function Text({ children }: { children?: string }) { return <span>{children ?? "
 
 function EditorialHero({ content, identity, placeholders, assetUrls, imageMetadata }: SampleRendererProps) {
   return <div className="grid min-h-52 grid-cols-2" style={{ background: identity.surface, color: identity.text }}>
-    <div className="flex flex-col justify-center p-5"><span className="text-[10px] uppercase tracking-[.2em]">{content.eyebrow}</span><h3 className="mt-3 text-2xl font-semibold leading-tight">{content.title}</h3><p className="mt-3 text-sm">{content.body}</p><span className="mt-5 w-fit rounded-full px-4 py-2 text-xs text-white" style={{ background: identity.primary }}>{content.button}</span></div>
+    <div className="flex flex-col justify-center p-5"><span className="text-[10px] uppercase tracking-[.2em]">{content.eyebrow}</span><h3 className="mt-3 text-2xl font-semibold leading-tight">{content.title}</h3><p className="mt-3 text-sm">{content.body}</p><span data-identity-role="button" className="mt-5 w-fit rounded-full px-4 py-2 text-xs text-white" style={{ background: identity.primary }}>{content.button}</span></div>
     <div className="p-3"><Placeholder label={placeholders?.image?.purpose ?? "Editorial image placeholder"} tone="#d8c7b7" src={content.image} assetId={placeholders?.image?.assetId} assetUrls={assetUrls} altText={imageMetadata?.image?.altText} decorative={imageMetadata?.image?.meaning === "decorative"} /></div>
   </div>;
 }
 function BoldHero({ content, identity }: SampleRendererProps) {
   return <div className="grid min-h-52 place-items-center px-7 py-10 text-center text-white" style={{ background: identity.primary }}>
-    <div><span className="text-[10px] uppercase tracking-[.28em] text-white">{content.eyebrow}</span><h3 className="mx-auto mt-4 max-w-md text-3xl font-bold leading-[1.05]">{content.title}</h3><p className="mx-auto mt-3 max-w-sm text-sm text-white">{content.body}</p><span className="mt-5 inline-block border border-white/70 px-5 py-2 text-xs">{content.button}</span></div>
+    <div><span className="text-[10px] uppercase tracking-[.28em] text-white">{content.eyebrow}</span><h3 className="mx-auto mt-4 max-w-md text-3xl font-bold leading-[1.05]">{content.title}</h3><p className="mx-auto mt-3 max-w-sm text-sm text-white">{content.body}</p><span data-identity-role="button" className="mt-5 inline-block border border-white/70 px-5 py-2 text-xs">{content.button}</span></div>
   </div>;
 }
 function MinimalHero({ content, identity }: SampleRendererProps) {
   return <div className="p-4" style={{ background: identity.surface, color: identity.text }}>
     <Placeholder label="Full-width visual placeholder" tone="#d6d0c7" />
-    <div className="mx-auto max-w-md py-6 text-center"><span className="text-[9px] uppercase tracking-[.3em]">{content.eyebrow}</span><h3 className="mt-2 text-2xl font-normal tracking-tight">{content.title}</h3><p className="mt-2 text-xs">{content.body}</p><span className="mt-4 inline-block border-b pb-1 text-xs" style={{ borderColor: identity.primary }}>{content.button}</span></div>
+    <div className="mx-auto max-w-md py-6 text-center"><span className="text-[9px] uppercase tracking-[.3em]">{content.eyebrow}</span><h3 className="mt-2 text-2xl font-normal tracking-tight">{content.title}</h3><p className="mt-2 text-xs">{content.body}</p><span data-identity-role="button" className="mt-4 inline-block border-b pb-1 text-xs" style={{ borderColor: identity.primary }}>{content.button}</span></div>
   </div>;
 }
 function EditorialHeader({ content, identity }: SampleRendererProps) {
@@ -125,10 +125,10 @@ function ReviewStrip({ content, identity }: SampleRendererProps) {
   return <div className="px-5 py-6" style={{ background: identity.background, color: identity.text }}><h3 className="text-center font-serif text-xl">{content.title}</h3><div className="mt-4 grid grid-cols-3 gap-3">{[content.item1, content.item2, content.item3].map((item, i)=><blockquote key={i} className="border-t pt-3 text-[10px] leading-4" style={{ borderColor: identity.accent }}>★★★★★<p className="mt-2">{item}</p></blockquote>)}</div></div>;
 }
 function ContactBanner({ content, identity }: SampleRendererProps) {
-  return <div className="flex min-h-36 flex-wrap items-center justify-between gap-5 px-7 py-8 text-white" style={{ background: identity.primary }}><div><h3 className="text-2xl font-semibold">{content.title}</h3><p className="mt-2 max-w-md text-sm text-white">{content.body}</p></div><span className="rounded-full bg-white px-5 py-3 text-xs font-semibold" style={{ color: identity.primary }}>{content.button}</span></div>;
+  return <div className="flex min-h-36 flex-wrap items-center justify-between gap-5 px-7 py-8 text-white" style={{ background: identity.primary }}><div><h3 className="text-2xl font-semibold">{content.title}</h3><p className="mt-2 max-w-md text-sm text-white">{content.body}</p></div><span data-identity-role="button" className="rounded-full bg-white px-5 py-3 text-xs font-semibold" style={{ color: identity.primary }}>{content.button}</span></div>;
 }
 function MinimalCTA({ content, identity }: SampleRendererProps) {
-  return <div className="px-6 py-10 text-center" style={{ background: identity.surface, color: identity.text }}><h3 className="font-serif text-2xl">{content.title}</h3><p className="mx-auto mt-2 max-w-sm text-xs">{content.body}</p><span className="mt-5 inline-block border-b-2 pb-1 text-xs" style={{ borderColor: identity.primary }}>{content.button}</span></div>;
+  return <div className="px-6 py-10 text-center" style={{ background: identity.surface, color: identity.text }}><h3 className="font-serif text-2xl">{content.title}</h3><p className="mx-auto mt-2 max-w-sm text-xs">{content.body}</p><span data-identity-role="button" className="mt-5 inline-block border-b-2 pb-1 text-xs" style={{ borderColor: identity.primary }}>{content.button}</span></div>;
 }
 function ContactDetails({ content, identity }: SampleRendererProps) {
   return <div className="grid gap-4 p-6 sm:grid-cols-3" style={{ background: identity.background, color: identity.text }}><h3 className="sm:col-span-3 font-serif text-2xl">{content.title}</h3><div><span className="text-[9px] uppercase">Email</span><p className="mt-1 text-xs">{content.email}</p></div><div><span className="text-[9px] uppercase">Phone</span><p className="mt-1 text-xs">{content.phone}</p></div><div><span className="text-[9px] uppercase">Location</span><p className="mt-1 text-xs">{content.location}</p></div></div>;
@@ -137,7 +137,7 @@ function FAQList({ content, identity }: SampleRendererProps) {
   return <div className="mx-auto max-w-2xl px-6 py-7" style={{ background: identity.surface, color: identity.text }}><h3 className="font-serif text-2xl">{content.title}</h3><div className="mt-4 divide-y" style={{ borderColor: identity.accent }}>{[1,2].map(i=><div key={i} className="py-3"><p className="text-xs font-semibold">{content["item"+i]}</p><p className="mt-2 text-[10px] leading-4">{content["answer"+i]}</p></div>)}</div></div>;
 }
 function Newsletter({ content, identity }: SampleRendererProps) {
-  return <div className="grid gap-4 px-6 py-7 md:grid-cols-2 md:items-center" style={{ background: identity.primary, color: identity.surface }}><div><h3 className="font-serif text-2xl">{content.title}</h3><p className="mt-2 text-xs">{content.body}</p></div><div className="flex gap-2"><span className="flex-1 border border-white px-3 py-2 text-[10px]">Email address</span><span className="bg-white px-4 py-2 text-[10px] font-semibold" style={{ color: identity.primary }}>{content.button}</span></div></div>;
+  return <div className="grid gap-4 px-6 py-7 md:grid-cols-2 md:items-center" style={{ background: identity.primary, color: identity.surface }}><div><h3 className="font-serif text-2xl">{content.title}</h3><p className="mt-2 text-xs">{content.body}</p></div><div className="flex gap-2"><span className="flex-1 border border-white px-3 py-2 text-[10px]">Email address</span><span data-identity-role="button" className="bg-white px-4 py-2 text-[10px] font-semibold" style={{ color: identity.primary }}>{content.button}</span></div></div>;
 }
 function TrustStrip({ content, identity }: SampleRendererProps) {
   return <div className="flex flex-wrap justify-around gap-3 px-5 py-5 text-center" style={{ background: identity.background, color: identity.text }}>{[content.item1,content.item2,content.item3].map((item,i)=><span key={i} className="text-[10px] font-medium">✓　{item}</span>)}</div>;
