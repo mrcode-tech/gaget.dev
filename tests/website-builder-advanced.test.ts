@@ -1,0 +1,165 @@
+import { describe, expect, it } from "vitest";
+import {
+  activePage, CATALOGUE, createProject, insertSample,
+} from "@/lib/website-builder/model";
+import {
+  applyIdentityDraft, attachSessionAsset, createIdentityDraft, createPage, deletePageWithResolution,
+  duplicatePage, evaluateIdentity, evaluateProjectQuality, findPageReferences, getReadinessSummary,
+  normalizePageRoute, registerSessionAsset, removeSessionAsset, renderMarkdownHandoff, reorderPage,
+  setContentPlaceholderPurpose, setContentStatus, stableSerialize, updateImageSlotMetadata,
+  updatePageMetadata, validatePageRoute,
+} from "@/lib/website-builder/advanced";
+
+const input = { name: "North Studio", purpose: "Introduce the studio and its services.", businessType: "Studio", audience: "Clients" };
+
+describe("website builder advanced domain contracts", () => {
+  it("normalizes and validates unique, stable page routes", () => {
+    let project = createProject(input);
+    const about = createPage(project, "About", "/About", "Tell the studio story.");
+    expect(about.ok).toBe(true);
+    if (about.ok) project = about.value;
+    expect(normalizePageRoute("//ABOUT/")).toBe("/about");
+    expect(validatePageRoute(project, "/ABOUT")).toContain("Another page already uses this route.");
+    expect(validatePageRoute(project, "/bad route")).toContain("Use a route with lowercase letters, numbers, and hyphens.");
+  });
+
+  it("updates page metadata atomically and preserves the home route", () => {
+    const project = createProject(input);
+    const home = project.pages[0];
+    const invalid = updatePageMetadata(project, home.id, { slug: "/welcome" });
+    expect(invalid).toMatchObject({ ok: false });
+    const updated = updatePageMetadata(project, home.id, { name: "Home page", title: "North Studio — Home", metaDescription: "A considered studio." });
+    expect(updated.ok).toBe(true);
+    if (updated.ok) expect(updated.value.pages[0]).toMatchObject({
+      name: "Home page", slug: "/", metadata: { title: "North Studio — Home", description: "A considered studio." },
+    });
+  });
+
+  it("duplicates page and instance identities while preserving authored content and responsive state", () => {
+    let project = createProject(input);
+    const sourcePage = activePage(project);
+    const populated = insertSample(sourcePage, CATALOGUE.find(sample => sample.id === "hero-editorial")!);
+    project = { ...project, pages: [populated] };
+    const duplicate = duplicatePage(project, populated.id);
+    expect(duplicate.ok).toBe(true);
+    if (!duplicate.ok) return;
+    const copy = duplicate.value.pages[1];
+    expect(copy.id).not.toBe(populated.id);
+    expect(copy.slug).not.toBe(populated.slug);
+    expect(copy.instances[0].id).not.toBe(populated.instances[0].id);
+    expect(copy.instances[0].content).toEqual(populated.instances[0].content);
+    expect(copy.layouts.desktop.order).toEqual([copy.instances[0].id]);
+    expect(copy.sharedElementReferences).toEqual(populated.sharedElementReferences);
+  });
+
+  it("requires an explicit resolution for every incoming page reference before deletion", () => {
+    let project = createProject(input);
+    const aboutResult = createPage(project, "About", "/about");
+    expect(aboutResult.ok).toBe(true);
+    if (!aboutResult.ok) return;
+    project = aboutResult.value;
+    const home = project.pages[0];
+    const populated = insertSample(home, CATALOGUE.find(sample => sample.id === "hero-editorial")!);
+    const linked = { ...populated, instances: populated.instances.map(instance => ({
+      ...instance, content: { ...instance.content, button: "page:" + project.pages[1].id },
+    })) };
+    project = { ...project, pages: [linked, project.pages[1]] };
+    const refs = findPageReferences(project, project.pages[1].id);
+    expect(refs).toHaveLength(1);
+    expect(deletePageWithResolution(project, project.pages[1].id, {})).toMatchObject({ ok: false });
+    const result = deletePageWithResolution(project, project.pages[1].id, {
+      [refs[0].id]: { action: "retarget", targetPageId: project.pages[0].id },
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.pages).toHaveLength(1);
+      expect(result.value.pages[0].instances[0].content.button).toBe("page:" + project.pages[0].id);
+    }
+  });
+
+  it("does not reorder pages when the requested page or target is invalid", () => {
+    const project = createProject(input);
+    expect(reorderPage(project, "missing", 0)).toBe(project);
+    expect(reorderPage(project, project.pages[0].id, 0)).toBe(project);
+  });
+
+  it("requires a purpose for empty placeholder content and validates final content", () => {
+    const page = insertSample(activePage(createProject(input)), CATALOGUE.find(sample => sample.id === "hero-editorial")!);
+    const instance = page.instances[0];
+    expect(setContentStatus(page, instance.id, "title", "final").ok).toBe(true);
+    expect(setContentStatus(page, instance.id, "body", "placeholder")).toMatchObject({ ok: false });
+    const purpose = setContentPlaceholderPurpose(page, instance.id, "body", "Draft the studio introduction.");
+    expect(purpose.ok).toBe(true);
+    if (purpose.ok) expect(setContentStatus(purpose.value, instance.id, "body", "placeholder").ok).toBe(true);
+    expect(setContentStatus(page, instance.id, "title", "missing").ok).toBe(true);
+  });
+
+  it("validates local media metadata, alt text, and asset references without storing file bytes", () => {
+    let project = createProject(input);
+    const page = insertSample(activePage(project), CATALOGUE.find(sample => sample.id === "hero-editorial")!);
+    project = { ...project, pages: [page] };
+    const asset = {
+      id: "asset-session-1", fileName: "studio.jpg", mimeType: "image/jpeg", size: 12000,
+      width: 1600, height: 900, altText: "", createdAtSessionOrder: 1,
+    };
+    expect(registerSessionAsset(project, { ...asset, mimeType: "image/svg+xml" })).toMatchObject({ ok: false });
+    const registered = registerSessionAsset(project, asset);
+    expect(registered.ok).toBe(true);
+    if (!registered.ok) return;
+    project = registered.value;
+    const attached = attachSessionAsset(page, page.instances[0].id, "image", asset.id, project);
+    expect(attached.ok).toBe(true);
+    if (!attached.ok) return;
+    project = { ...project, pages: [attached.value] };
+    expect(removeSessionAsset(project, asset.id)).toMatchObject({ ok: false });
+    expect(updateImageSlotMetadata(attached.value, page.instances[0].id, "image", { meaning: "decorative", altText: "Not allowed" })).toMatchObject({ ok: false });
+    const metadata = updateImageSlotMetadata(attached.value, page.instances[0].id, "image", { meaning: "informative", altText: "A sunlit studio workspace with a worktable." });
+    expect(metadata.ok).toBe(true);
+    if (metadata.ok) {
+      project = { ...project, pages: [metadata.value] };
+      expect(evaluateProjectQuality(project).some(finding => finding.ruleId === "media.alt.missing")).toBe(false);
+    }
+  });
+
+  it("keeps image alt-text findings actionable until informative media is described", () => {
+    let project = createProject(input);
+    const page = insertSample(activePage(project), CATALOGUE.find(sample => sample.id === "hero-editorial")!);
+    project = { ...project, pages: [page] };
+    const asset = { id: "asset-1", fileName: "hero.webp", mimeType: "image/webp", size: 1000, width: 800, height: 600, altText: "", createdAtSessionOrder: 1 };
+    const registered = registerSessionAsset(project, asset);
+    if (!registered.ok) throw new Error(registered.error);
+    const attached = attachSessionAsset(page, page.instances[0].id, "image", asset.id, registered.value);
+    if (!attached.ok) throw new Error(attached.error);
+    project = { ...registered.value, pages: [attached.value] };
+    expect(evaluateProjectQuality(project).some(finding => finding.ruleId === "media.meaning.unclassified")).toBe(true);
+    const summary = getReadinessSummary(project);
+    expect(summary.readyForHandoff).toBe(false);
+    expect(summary.blocking).toBeGreaterThan(0);
+  });
+
+  it("applies a valid identity draft without changing page composition", () => {
+    const project = createProject(input);
+    const draft = createIdentityDraft(project.identity);
+    const updated = applyIdentityDraft(project, { ...draft, direction: "editorial", headingFont: "Georgia", bodyFont: "Arial", typeScale: "expressive", imageDirection: "editorial", buttonStyle: "outline", spacing: "spacious" });
+    expect(updated.ok).toBe(true);
+    if (updated.ok) {
+      expect(updated.value.identity).toMatchObject({ direction: "editorial", headingFont: "Georgia", bodyFont: "Arial", typeScale: "expressive", buttonStyle: "outline", spacing: "spacious" });
+      expect(updated.value.pages).toEqual(project.pages);
+      expect(updated.value.pages[0].layouts).toEqual(project.pages[0].layouts);
+    }
+    expect(evaluateIdentity(project.identity)).toHaveLength(4);
+    expect(applyIdentityDraft(project, { ...draft, buttonStyle: "freeform" as "solid" })).toMatchObject({ ok: false });
+  });
+
+  it("serializes deterministically and includes page, breakpoint, content, and media details in Markdown", () => {
+    const project = createProject(input);
+    const first = stableSerialize({ z: 1, a: { y: 2, x: 3 } });
+    const second = stableSerialize({ a: { x: 3, y: 2 }, z: 1 });
+    expect(first).toBe(second);
+    const markdown = renderMarkdownHandoff(project);
+    expect(markdown).toContain("## Visual identity");
+    expect(markdown).toContain("#### Desktop");
+    expect(markdown).toContain("## Session media");
+    expect(markdown).toContain("This handoff does not publish or deploy a website.");
+  });
+});
