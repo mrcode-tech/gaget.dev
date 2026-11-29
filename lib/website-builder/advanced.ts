@@ -316,6 +316,8 @@ export function evaluateIdentity(identity: Identity): IdentityContrastFinding[] 
 export function createIdentityDraft(identity: Identity): WebsiteIdentityOptions {
   return {
     direction: identity.direction ?? "editorial",
+    palette: identity.palette, primary: identity.primary, background: identity.background,
+    surface: identity.surface, text: identity.text, accent: identity.accent,
     headingFont: identity.headingFont ?? identity.font,
     bodyFont: identity.bodyFont ?? identity.font,
     typeScale: identity.typeScale ?? "balanced",
@@ -336,7 +338,9 @@ export function validateIdentityDraft(draft: WebsiteIdentityOptions): string[] {
   if (!["natural", "editorial", "product", "illustrative"].includes(draft.imageDirection)) errors.push("Choose a supported image direction.");
   if (!["solid", "outline", "text"].includes(draft.buttonStyle)) errors.push("Choose a supported button style.");
   if (!["compact", "comfortable", "spacious"].includes(draft.spacing)) errors.push("Choose a supported spacing preset.");
-  for (const [label, value] of [["secondary", draft.secondary], ["muted text", draft.mutedText], ["border", draft.border]] as const) {
+  if (!draft.palette.trim()) errors.push("Choose a published color palette.");
+  for (const [label, value] of [["primary", draft.primary], ["background", draft.background], ["surface", draft.surface],
+    ["text", draft.text], ["accent", draft.accent], ["secondary", draft.secondary], ["muted text", draft.mutedText], ["border", draft.border]] as const) {
     if (!/^#[0-9a-f]{6}$/i.test(value)) errors.push("The " + label + " color must be a six-digit hex value.");
   }
   return errors;
@@ -348,7 +352,9 @@ export function applyIdentityDraft(project: Project, draft: WebsiteIdentityOptio
   const direction = VISUAL_DIRECTIONS.find(item => item.id === draft.direction)!;
   return { ok: true, value: {
     ...project, identity: {
-      ...project.identity, direction: direction.id, headingFont: draft.headingFont, bodyFont: draft.bodyFont,
+      ...project.identity, palette: draft.palette, primary: draft.primary, background: draft.background,
+      surface: draft.surface, text: draft.text, accent: draft.accent,
+      direction: direction.id, headingFont: draft.headingFont, bodyFont: draft.bodyFont,
       font: draft.bodyFont, typeScale: draft.typeScale, imageDirection: draft.imageDirection,
       buttonStyle: draft.buttonStyle, spacing: draft.spacing, secondary: draft.secondary,
       mutedText: draft.mutedText, border: draft.border,

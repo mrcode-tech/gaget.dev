@@ -111,7 +111,8 @@ export type AssetRecord = {
 export type NavigationReference = { pageId: string; label: string };
 export type ExportReadiness = { status: "Complete" | "Incomplete"; findings: ReturnType<typeof reviewProject> };
 export type WebsiteIdentityOptions = {
-  direction: string; headingFont: string; bodyFont: string; typeScale: "compact" | "balanced" | "expressive";
+  direction: string; palette: string; primary: string; background: string; surface: string; text: string; accent: string;
+  headingFont: string; bodyFont: string; typeScale: "compact" | "balanced" | "expressive";
   imageDirection: string; buttonStyle: "solid" | "outline" | "text"; spacing: "compact" | "comfortable" | "spacious";
   secondary: string; mutedText: string; border: string;
 };
