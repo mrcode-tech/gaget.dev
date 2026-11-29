@@ -1,10 +1,11 @@
 name: GaGet.dev CI
 
 on:
-  # Exercise the full application suite on the authorized MCP implementation branch too.
+  # Run the full verification suite on the isolated Website Builder implementation branch.
   push:
     branches:
       - mcp-compatible
+      - feature-design
   # Validate proposed changes to the protected integration branches.
   pull_request:
     branches:
