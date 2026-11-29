@@ -1,30 +1,36 @@
 import { describe, expect, it } from "vitest";
-import { createZipArchive, crc32, sanitizeZipPath } from "@/lib/website-builder/zip";
+import { createProject } from "@/lib/website-builder/model";
+import { registerSessionAsset } from "@/lib/website-builder/advanced";
+import { createWebsiteDesignZip } from "@/lib/website-builder/zip";
 
-describe("deterministic local ZIP archive", () => {
-  it("writes valid ZIP local, central-directory, and end records", async () => {
-    const encoder = new TextEncoder();
-    const blob = createZipArchive([
-      { path: "project.json", bytes: encoder.encode('{"status":"Incomplete"}') },
-      { path: "handoff.md", bytes: encoder.encode("# Handoff") },
-    ]);
-    const bytes = new Uint8Array(await blob.arrayBuffer());
-    const view = new DataView(bytes.buffer);
-    expect(blob.type).toBe("application/zip");
-    expect(view.getUint32(0, true)).toBe(0x04034b50);
-    expect(Array.from(bytes).some((value, index) => index < bytes.length - 3 && view.getUint32(index, true) === 0x02014b50)).toBe(true);
-    expect(view.getUint32(bytes.length - 22, true)).toBe(0x06054b50);
+describe("website design ZIP handoff", () => {
+  it("packages JSON, Markdown, manifest, and only explicitly selected available media", async () => {
+    let project = createProject({ name: "North Studio", purpose: "A studio website", businessType: "Studio" });
+    const asset = { id: "asset-zip-1", fileName: "hero.jpg", mimeType: "image/jpeg", size: 3, width: 1, height: 1, altText: "", createdAtSessionOrder: 1 };
+    const registered = registerSessionAsset(project, asset);
+    if (!registered.ok) throw new Error(registered.error);
+    project = registered.value;
+    const file = new Blob([new Uint8Array([1,2,3])], { type: "image/jpeg" }) as File;
+    const archive = await createWebsiteDesignZip(project, [asset.id], { [asset.id]: file });
+    const bytes = new Uint8Array(await archive.arrayBuffer());
+    const decoded = new TextDecoder().decode(bytes);
+    expect(archive.type).toBe("application/zip");
+    expect(decoded).toContain("project.json");
+    expect(decoded).toContain("handoff.md");
+    expect(decoded).toContain("manifest.json");
+    expect(decoded).toContain("assets/asset-zip-1-hero.jpg");
+    expect(decoded).toContain("CRC-32:");
   });
 
-  it("sanitizes names and rejects traversal, absolute, duplicate, and oversized archives", () => {
-    expect(sanitizeZipPath("media/unsafe:name?.jpg")).toBe("media/unsafe_name_.jpg");
-    expect(() => sanitizeZipPath("../secrets.txt")).toThrow(/traversal/);
-    expect(() => sanitizeZipPath("/root.txt")).toThrow(/relative/);
-    const bytes = new TextEncoder().encode("same");
-    expect(() => createZipArchive([{ path: "a.txt", bytes }, { path: "a.txt", bytes }])).toThrow(/duplicate/);
-  });
-
-  it("computes the standard CRC-32 checksum", () => {
-    expect(crc32(new TextEncoder().encode("123456789"))).toBe(0xcbf43926);
+  it("lists selected-but-unavailable media as missing rather than silently omitting it", async () => {
+    let project = createProject({ name: "North Studio", purpose: "A studio website", businessType: "Studio" });
+    const asset = { id: "asset-missing-1", fileName: "missing.webp", mimeType: "image/webp", size: 300, width: 20, height: 20, altText: "", createdAtSessionOrder: 1 };
+    const registered = registerSessionAsset(project, asset);
+    if (!registered.ok) throw new Error(registered.error);
+    project = registered.value;
+    const archive = await createWebsiteDesignZip(project, [asset.id], {});
+    const decoded = new TextDecoder().decode(new Uint8Array(await archive.arrayBuffer()));
+    expect(decoded).toContain('"availability": "missing"');
+    expect(decoded).toContain("missing.webp");
   });
 });

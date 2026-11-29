@@ -182,6 +182,18 @@ describe("website builder advanced domain contracts", () => {
     expect(updated.missions[3].notNeeded).toBe(true);
   });
 
+  it("exports Complete only after all missions and final review, and excludes unconfirmed identity drafts", () => {
+    const project = createProject(input);
+    const draft = createIdentityDraft(project.identity);
+    const withDraft = { ...project, identityDraft: { ...draft, direction: "minimal" } };
+    const incomplete = buildBlueprintPayload(withDraft);
+    expect(incomplete.status).toBe("Incomplete");
+    expect((incomplete.project as { identityDraft?: unknown }).identityDraft).toBeUndefined();
+    const completed = { ...project, missions: project.missions.map(mission => ({ ...mission, status: "Complete" as const })), finalReviewConfirmed: true };
+    expect(buildBlueprintPayload(completed).status).toBe("Complete");
+    expect(buildBlueprintPayload({ ...completed, missions: completed.missions.map((mission,index)=>index===0?{...mission,status:"Needs review" as const}:mission) }).status).toBe("Incomplete");
+  });
+
   it("serializes deterministically and includes page, breakpoint, content, and media details in Markdown", () => {
     const project = createProject(input);
     const first = stableSerialize({ z: 1, a: { y: 2, x: 3 } });
