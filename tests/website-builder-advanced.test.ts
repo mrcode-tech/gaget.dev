@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  activePage, CATALOGUE, createProject, insertSample,
+  activePage, CATALOGUE, createProject, insertSample, markMissionsForReview,
 } from "@/lib/website-builder/model";
 import {
   applyIdentityDraft, attachSessionAsset, createIdentityDraft, createPage, deletePageWithResolution,
@@ -176,7 +176,6 @@ describe("website builder advanced domain contracts", () => {
     const withStatuses = { ...project, missions: project.missions.map((mission, index) => index === 2
       ? { ...mission, status: "Complete" as const, notNeeded: false }
       : index === 3 ? { ...mission, status: "Complete" as const, notNeeded: true } : mission) };
-    const { markMissionsForReview } = require("@/lib/website-builder/model") as typeof import("@/lib/website-builder/model");
     const updated = markMissionsForReview(withStatuses, [2, 3]);
     expect(updated.missions[2].status).toBe("Needs review");
     expect(updated.missions[3].status).toBe("Complete");

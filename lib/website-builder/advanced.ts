@@ -234,10 +234,9 @@ export function updateNavigationItem(project: Project, itemId: string, patch: Pa
   if (!current) return { ok: false, error: "The navigation item no longer exists." };
   const next = { ...current, ...patch, label: patch.label === undefined ? current.label : patch.label.trim() };
   if (!next.label || next.label.length > 60) return { ok: false, error: "Navigation labels must contain between 1 and 60 characters." };
-  if (next.destinationKind === "internalPage" && (!next.destinationPageId || !project.pages.some(page => page.id === next.destinationPageId))) {
+  if (next.destinationKind === "internalPage" && next.destinationPageId && !project.pages.some(page => page.id === next.destinationPageId)) {
     return { ok: false, error: "Choose an existing page for this navigation item." };
   }
-  if (next.destinationKind === "externalUrl" && !isValidExternalUrl(next.destinationValue ?? "")) return { ok: false, error: "Enter a valid HTTPS or HTTP destination." };
   return { ok: true, value: { ...project, navigationItems: (project.navigationItems ?? []).map(item => item.id === itemId ? next : item), finalReviewConfirmed: false } };
 }
 
@@ -259,6 +258,13 @@ export function validateNavigation(project: Project): { itemId: string; message:
     if (item.destinationKind === "externalUrl" && !isValidExternalUrl(item.destinationValue ?? "")) {
       return [{ itemId: item.id, message: "This navigation item has an invalid external URL." }];
     }
+    if (item.destinationKind === "contact" && !/^(mailto:[^\\s@]+@[^\\s@]+\\.[^\\s@]+|tel:\\+?[0-9 ()-]{6,})$/i.test(item.destinationValue ?? "")) {
+      return [{ itemId: item.id, message: "This contact navigation item needs a valid email or telephone destination." }];
+    }
+    if (item.destinationKind === "internalPage" && !project.pages.some(page => page.id === item.destinationPageId)) {
+      return [{ itemId: item.id, message: "This navigation item points to a page that no longer exists." }];
+    }
+    if (!item.visibleOn.length) return [{ itemId: item.id, message: "Choose at least one device size for this navigation item." }];
     return [];
   });
 }
