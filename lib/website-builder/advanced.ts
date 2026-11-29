@@ -213,6 +213,19 @@ export function deletePageWithResolution(project: Project, pageId: string, resol
   } };
 }
 
+export function isValidContactDestination(value: string): boolean {
+  if (value.toLowerCase().startsWith("mailto:")) {
+    const address = value.slice(7);
+    const at = address.indexOf("@");
+    return at > 0 && address.indexOf(".", at) > at + 1 && !/[\\s]/.test(address);
+  }
+  if (value.toLowerCase().startsWith("tel:")) {
+    const number = value.slice(4);
+    return number.length >= 6 && /^[+0-9 ()-]+$/.test(number);
+  }
+  return false;
+}
+
 export function createNavigationItem(project: Project, input: Omit<NavigationItem, "id" | "order">): CommandResult<Project> {
   const label = input.label.trim();
   if (!label || label.length > 60) return { ok: false, error: "Navigation labels must contain between 1 and 60 characters." };
@@ -258,11 +271,8 @@ export function validateNavigation(project: Project): { itemId: string; message:
     if (item.destinationKind === "externalUrl" && !isValidExternalUrl(item.destinationValue ?? "")) {
       return [{ itemId: item.id, message: "This navigation item has an invalid external URL." }];
     }
-    if (item.destinationKind === "contact" && !/^(mailto:[^\\s@]+@[^\\s@]+\\.[^\\s@]+|tel:\\+?[0-9 ()-]{6,})$/i.test(item.destinationValue ?? "")) {
+    if (item.destinationKind === "contact" && !isValidContactDestination(item.destinationValue ?? "")) {
       return [{ itemId: item.id, message: "This contact navigation item needs a valid email or telephone destination." }];
-    }
-    if (item.destinationKind === "internalPage" && !project.pages.some(page => page.id === item.destinationPageId)) {
-      return [{ itemId: item.id, message: "This navigation item points to a page that no longer exists." }];
     }
     if (!item.visibleOn.length) return [{ itemId: item.id, message: "Choose at least one device size for this navigation item." }];
     return [];
