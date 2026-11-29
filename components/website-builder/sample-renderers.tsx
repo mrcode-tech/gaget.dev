@@ -10,6 +10,8 @@ export type SampleRendererProps = {
   configuration?: Record<string, string>;
   presentation?: Record<string, string>;
   placeholders?: Record<string, { purpose: string; assetId?: string }>;
+  assetUrls?: Record<string, string>;
+  imageMetadata?: Record<string, { altText: string; meaning: "informative" | "decorative" | "notYetClassified" }>;
 };
 
 function Placeholder({ label, tone = "#d8d2c7", src }: { label: string; tone?: string; src?: string }) {
@@ -20,10 +22,10 @@ function Placeholder({ label, tone = "#d8d2c7", src }: { label: string; tone?: s
 }
 function Text({ children }: { children?: string }) { return <span>{children ?? ""}</span>; }
 
-function EditorialHero({ content, identity, placeholders }: SampleRendererProps) {
+function EditorialHero({ content, identity, placeholders, assetUrls, imageMetadata }: SampleRendererProps) {
   return <div className="grid min-h-52 grid-cols-2" style={{ background: identity.surface, color: identity.text }}>
     <div className="flex flex-col justify-center p-5"><span className="text-[10px] uppercase tracking-[.2em]">{content.eyebrow}</span><h3 className="mt-3 text-2xl font-semibold leading-tight">{content.title}</h3><p className="mt-3 text-sm">{content.body}</p><span className="mt-5 w-fit rounded-full px-4 py-2 text-xs text-white" style={{ background: identity.primary }}>{content.button}</span></div>
-    <div className="p-3"><Placeholder label={placeholders?.image?.purpose ?? "Editorial image placeholder"} tone="#d8c7b7" src={content.image} /></div>
+    <div className="p-3"><Placeholder label={placeholders?.image?.purpose ?? "Editorial image placeholder"} tone="#d8c7b7" src={content.image} assetId={placeholders?.image?.assetId} assetUrls={assetUrls} altText={imageMetadata?.image?.altText} decorative={imageMetadata?.image?.meaning === "decorative"} /></div>
   </div>;
 }
 function BoldHero({ content, identity }: SampleRendererProps) {
@@ -55,9 +57,9 @@ function FeatureCards({ content, identity }: SampleRendererProps) {
     <h3 className="text-center text-xl font-semibold">{content.title}</h3><div className="mt-6 grid grid-cols-3 gap-4">{[content.item1, content.item2, content.item3].map((item, index) => <div key={index} className="border-t-2 pt-3" style={{ borderColor: identity.accent }}><span className="text-xs font-semibold" style={{ color: identity.primary }}>0{index + 1}</span><p className="mt-2 text-sm font-medium">{item}</p></div>)}</div>
   </div>;
 }
-function StorySplit({ content, identity, placeholders }: SampleRendererProps) {
+function StorySplit({ content, identity, placeholders, assetUrls, imageMetadata }: SampleRendererProps) {
   return <div className="grid min-h-48 grid-cols-2" style={{ background: identity.surface, color: identity.text }}>
-    <div className="p-4"><Placeholder label={placeholders?.image?.purpose ?? "Story image placeholder"} tone="#c7c2b4" src={content.image} /></div><div className="flex flex-col justify-center p-5"><span className="text-[9px] uppercase tracking-[.2em]">Our story</span><h3 className="mt-2 text-lg font-semibold">{content.title}</h3><p className="mt-3 text-xs leading-5">{content.body}</p></div>
+    <div className="p-4"><Placeholder label={placeholders?.image?.purpose ?? "Story image placeholder"} tone="#c7c2b4" src={content.image} assetId={placeholders?.image?.assetId} assetUrls={assetUrls} altText={imageMetadata?.image?.altText} decorative={imageMetadata?.image?.meaning === "decorative"} /></div><div className="flex flex-col justify-center p-5"><span className="text-[9px] uppercase tracking-[.2em]">Our story</span><h3 className="mt-2 text-lg font-semibold">{content.title}</h3><p className="mt-3 text-xs leading-5">{content.body}</p></div>
   </div>;
 }
 function StoryTimeline({ content, identity }: SampleRendererProps) {
@@ -110,8 +112,8 @@ function TeamGrid({ content, identity }: SampleRendererProps) {
     <div className="mt-5 grid grid-cols-3 gap-3">{[content.item1,content.item2,content.item3].map((item,index)=><div key={index} className="text-center"><div className="mx-auto h-16 w-16 rounded-full" style={{ background: ["#c9b9aa","#bdc9bd","#c4c3cf"][index] }}/><p className="mt-3 text-[10px] font-medium">{item}</p></div>)}</div>
   </div>;
 }
-function FeaturedProduct({ content, identity, placeholders }: SampleRendererProps) {
-  return <div className="grid grid-cols-2 gap-4 p-5" style={{ background: identity.surface, color: identity.text }}><Placeholder label={placeholders?.image?.purpose ?? "Featured product image"} tone="#d7cabb" src={content.image}/><div className="flex flex-col justify-center"><span className="text-[9px] uppercase tracking-widest">Featured object</span><h3 className="mt-2 font-serif text-2xl">{content.title}</h3><p className="mt-2 text-xs leading-5">{content.body}</p><p className="mt-3 text-sm font-semibold">{content.price}</p><span className="mt-3 w-fit border-b pb-1 text-xs">{content.button}</span></div></div>;
+function FeaturedProduct({ content, identity, placeholders, assetUrls, imageMetadata }: SampleRendererProps) {
+  return <div className="grid grid-cols-2 gap-4 p-5" style={{ background: identity.surface, color: identity.text }}><Placeholder label={placeholders?.image?.purpose ?? "Featured product image"} tone="#d7cabb" src={content.image} assetId={placeholders?.image?.assetId} assetUrls={assetUrls} altText={imageMetadata?.image?.altText} decorative={imageMetadata?.image?.meaning === "decorative"}/><div className="flex flex-col justify-center"><span className="text-[9px] uppercase tracking-widest">Featured object</span><h3 className="mt-2 font-serif text-2xl">{content.title}</h3><p className="mt-2 text-xs leading-5">{content.body}</p><p className="mt-3 text-sm font-semibold">{content.price}</p><span className="mt-3 w-fit border-b pb-1 text-xs">{content.button}</span></div></div>;
 }
 function TestimonialQuote({ content, identity }: SampleRendererProps) {
   return <div className="px-8 py-10 text-center" style={{ background: identity.surface, color: identity.text }}><span aria-hidden="true" className="font-serif text-5xl leading-none" style={{ color: identity.accent }}>“</span><blockquote className="mx-auto max-w-lg font-serif text-xl leading-relaxed">{content.quote}</blockquote><p className="mt-5 text-xs font-semibold uppercase tracking-[.16em]">{content.author}</p></div>;
@@ -143,8 +145,8 @@ function StatsBand({ content, identity }: SampleRendererProps) {
 function ProcessSteps({ content, identity }: SampleRendererProps) {
   return <div className="px-6 py-7" style={{ background: identity.surface, color: identity.text }}><h3 className="text-xl font-semibold">{content.title}</h3><div className="mt-5 grid grid-cols-3 gap-3">{[content.item1,content.item2,content.item3].map((item,i)=><div key={i}><span className="font-serif text-3xl">0{i+1}</span><p className="mt-2 text-xs">{item}</p></div>)}</div></div>;
 }
-function ArticleFeature({ content, identity, placeholders }: SampleRendererProps) {
-  return <div className="grid grid-cols-2 gap-4 p-5" style={{ background: identity.surface, color: identity.text }}><Placeholder label={placeholders?.image?.purpose ?? "Featured article image"} tone="#d7cfc2" src={content.image}/><div className="flex flex-col justify-center"><span className="text-[9px] uppercase tracking-widest">{content.eyebrow}</span><h3 className="mt-2 font-serif text-xl">{content.title}</h3><p className="mt-2 text-[10px] leading-4">{content.body}</p><p className="mt-3 text-[9px]">{content.author}</p></div></div>;
+function ArticleFeature({ content, identity, placeholders, assetUrls, imageMetadata }: SampleRendererProps) {
+  return <div className="grid grid-cols-2 gap-4 p-5" style={{ background: identity.surface, color: identity.text }}><Placeholder label={placeholders?.image?.purpose ?? "Featured article image"} tone="#d7cfc2" src={content.image} assetId={placeholders?.image?.assetId} assetUrls={assetUrls} altText={imageMetadata?.image?.altText} decorative={imageMetadata?.image?.meaning === "decorative"}/><div className="flex flex-col justify-center"><span className="text-[9px] uppercase tracking-widest">{content.eyebrow}</span><h3 className="mt-2 font-serif text-xl">{content.title}</h3><p className="mt-2 text-[10px] leading-4">{content.body}</p><p className="mt-3 text-[9px]">{content.author}</p></div></div>;
 }
 function FooterSimple({ content }: SampleRendererProps) {
   return <footer className="flex flex-wrap items-center justify-between gap-4 bg-[#202923] px-6 py-7 text-white"><div><strong className="text-sm">{content.brand}</strong><p className="mt-1 text-[10px] text-white">{content.note}</p></div><div className="text-right"><p className="text-xs text-white">About　 Contact　 Help</p><p className="mt-2 text-[10px] text-white">{content.copyright}</p></div></footer>;
