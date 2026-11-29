@@ -135,8 +135,9 @@ test("complete website journey creates pages, shared elements, local media, prog
   await page.getByLabel("Choose local image").setInputFiles({
     name: "studio-story.png",
     mimeType: "image/png",
-    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jV3sAAAAASUVORK5CYII=", "base64"),
+    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAFUlEQVR4nGOM6sn7z4AEmBjQAGEBAJioAlsr6J6uAAAAAElFTkSuQmCC", "base64"),
   });
+  await expect(page.getByText("Attached: studio-story.png", { exact: true })).toBeVisible();
   await page.getByLabel("Image purpose").fill("A visual that introduces the studio's materials and craft.");
   await page.getByLabel("Image meaning for Image").selectOption("informative");
   await page.getByLabel("Alternative text for Image").fill("A close-up of carefully arranged studio materials");
@@ -318,9 +319,11 @@ test("insertion positions and drag-and-drop ordering update the active breakpoin
 
   const desktop = page.getByRole("region", { name: "Desktop website canvas" });
   await desktop.getByLabel("Reorder Bold centered").dragTo(desktop.getByLabel("Reorder Editorial split"));
-  await expect(desktop.locator("button").first()).toContainText("Make room for better ideas");
+  await expect(desktop.locator("[data-section-sample]").first()).toHaveAttribute("data-section-sample", "hero-bold");
+  await expect(desktop.locator("[data-section-sample]").first().getByRole("button").last()).toContainText("Make room for better ideas");
   const tablet = page.getByRole("region", { name: "Tablet website canvas" });
-  await expect(tablet.locator("button").first()).toContainText("Objects made to be lived with");
+  await expect(tablet.locator("[data-section-sample]").first()).toHaveAttribute("data-section-sample", "hero-editorial");
+  await expect(tablet.locator("[data-section-sample]").first().getByRole("button").last()).toContainText("Objects made to be lived with");
 });
 
 
