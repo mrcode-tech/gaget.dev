@@ -1,0 +1,532 @@
+import {
+  CATALOGUE, activePage, createAdditionalPage, getSampleById, reviewProject, validateFieldValue,
+  type Breakpoint, type CommandResult, type ContentStatus, type Identity, type NavigationItem,
+  type Page, type Project, type SessionAssetMetadata, type SharedSiteElement, type WebsiteIdentityOptions,
+} from "./model";
+
+const id = (prefix: string) => prefix + "-" + (typeof crypto !== "undefined" && "randomUUID" in crypto
+  ? crypto.randomUUID() : Math.random().toString(36).slice(2, 14));
+
+export const SESSION_MEDIA_MAX_BYTES = 8 * 1024 * 1024;
+export const SESSION_MEDIA_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
+
+export const VISUAL_DIRECTIONS = [
+  { id: "editorial", name: "Editorial", description: "Expressive typography, considered whitespace and image-led storytelling." },
+  { id: "minimal", name: "Minimal", description: "Quiet hierarchy, restrained detail and a focused palette." },
+  { id: "botanical", name: "Botanical", description: "Natural colors, warm surfaces and organic visual rhythm." },
+  { id: "contemporary", name: "Contemporary", description: "Clear geometry, confident contrast and practical structure." },
+] as const;
+
+export const FONT_PAIRINGS = [
+  { id: "modern", heading: "Arial", body: "Arial" },
+  { id: "classic", heading: "Georgia", body: "Arial" },
+  { id: "editorial", heading: "Georgia", body: "Georgia" },
+  { id: "system", heading: "system-ui", body: "system-ui" },
+] as const;
+
+export type IdentityContrastFinding = { role: string; ratio: number | null; required: number; passes: boolean };
+export type PageReference = {
+  id: string; kind: "content" | "navigation"; pageId: string;
+  instanceId?: string; fieldId?: string; navigationItemId?: string;
+};
+export type PageDeletionResolution = { action: "remove" | "retarget"; targetPageId?: string };
+export type QualityFinding = {
+  id: string; ruleId: string; severity: "blocking" | "warning" | "info";
+  pageId: string; instanceId?: string; fieldId?: string; message: string;
+  correctionTarget?: { pageId: string; instanceId?: string; fieldId?: string };
+};
+export type ReadinessSummary = {
+  readyForHandoff: boolean; blocking: number; warnings: number; informational: number; findings: QualityFinding[];
+};
+
+export function normalizePageRoute(route: string): string {
+  const trimmed = route.trim().replace(/\\/g, "/");
+  const leading = trimmed.startsWith("/") ? trimmed : "/" + trimmed;
+  const compact = leading.replace(/\/{2,}/g, "/").replace(/\/$/, "") || "/";
+  return compact.toLowerCase();
+}
+
+export function validatePageRoute(project: Project, route: string, pageId?: string): string[] {
+  const normalized = normalizePageRoute(route);
+  const errors: string[] = [];
+  if (!/^\/(?:[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*)?$/.test(normalized)) {
+    errors.push("Use a route with lowercase letters, numbers, and hyphens.");
+  }
+  if (project.pages.some(page => page.id !== pageId && normalizePageRoute(page.slug) === normalized)) {
+    errors.push("Another page already uses this route.");
+  }
+  if (pageId && project.pages.find(page => page.id === pageId)?.kind === "home" && normalized !== "/") {
+    errors.push("The homepage must keep the root route.");
+  }
+  if (pageId && project.pages.find(page => page.id === pageId)?.kind !== "home" && normalized === "/") {
+    errors.push("Only the homepage can use the root route.");
+  }
+  return errors;
+}
+
+export function updatePageMetadata(project: Project, pageId: string, patch: {
+  name?: string; slug?: string; purpose?: string; description?: string; title?: string; metaDescription?: string;
+}): CommandResult<Project> {
+  const page = project.pages.find(item => item.id === pageId);
+  if (!page) return { ok: false, error: "The selected page no longer exists." };
+  const name = patch.name === undefined ? page.name : patch.name.trim();
+  const slug = patch.slug === undefined ? page.slug : normalizePageRoute(patch.slug);
+  if (!name || name.length > 80) return { ok: false, error: "Page name must contain between 1 and 80 characters." };
+  const routeErrors = validatePageRoute(project, slug, pageId);
+  if (routeErrors.length) return { ok: false, error: routeErrors[0] };
+  const purpose = patch.purpose === undefined ? page.purpose ?? "" : patch.purpose.trim();
+  const description = patch.description === undefined ? page.description ?? "" : patch.description.trim();
+  const title = patch.title === undefined ? page.metadata?.title ?? name : patch.title.trim();
+  const metaDescription = patch.metaDescription === undefined ? page.metadata?.description ?? description : patch.metaDescription.trim();
+  if (purpose.length > 240 || description.length > 500 || title.length > 70 || metaDescription.length > 320) {
+    return { ok: false, error: "Page metadata exceeds its documented length limit." };
+  }
+  return { ok: true, value: {
+    ...project, finalReviewConfirmed: false,
+    pages: project.pages.map(item => item.id === pageId ? {
+      ...item, name, slug, purpose, description, metadata: { title, description: metaDescription },
+    } : item),
+  } };
+}
+
+export function duplicatePage(project: Project, pageId: string): CommandResult<Project> {
+  const source = project.pages.find(page => page.id === pageId);
+  if (!source) return { ok: false, error: "The selected page no longer exists." };
+  const pageIdCopy = id("page");
+  const instanceMap = new Map(source.instances.map(instance => [instance.id, id("instance")]));
+  const baseSlug = normalizePageRoute(source.slug === "/" ? "/home-copy" : source.slug + "-copy");
+  let slug = baseSlug, suffix = 2;
+  while (project.pages.some(page => normalizePageRoute(page.slug) === slug)) slug = baseSlug + "-" + suffix++;
+  const copy: Page = {
+    ...source, id: pageIdCopy, kind: "standard", name: source.name + " copy", slug,
+    metadata: { ...(source.metadata ?? { title: source.name, description: "" }), title: source.name + " copy" },
+    sharedElementReferences: [...(source.sharedElementReferences ?? [])],
+    instances: source.instances.map(instance => ({
+      ...instance, id: instanceMap.get(instance.id)!, content: { ...instance.content },
+      contentStatus: instance.contentStatus ? { ...instance.contentStatus } : undefined,
+      configuration: { ...instance.configuration }, placeholders: Object.fromEntries(Object.entries(instance.placeholders).map(([key, value]) => [key, { ...value }])),
+      imageMetadata: instance.imageMetadata ? Object.fromEntries(Object.entries(instance.imageMetadata).map(([key, value]) => [key, { ...value }])) : undefined,
+    })),
+    layouts: Object.fromEntries((["desktop", "tablet", "mobile"] as Breakpoint[]).map(bp => [bp, {
+      ...source.layouts[bp],
+      order: source.layouts[bp].order.map(value => instanceMap.get(value) ?? value),
+      hidden: source.layouts[bp].hidden.map(value => instanceMap.get(value) ?? value),
+      presentation: Object.fromEntries(Object.entries(source.layouts[bp].presentation ?? {}).map(([key, value]) => [instanceMap.get(key) ?? key, { ...value }])),
+    }])) as Page["layouts"],
+  };
+  return { ok: true, value: { ...project, pages: [...project.pages, copy], activePageId: copy.id, finalReviewConfirmed: false } };
+}
+
+export function reorderPage(project: Project, pageId: string, targetIndex: number): Project {
+  const from = project.pages.findIndex(page => page.id === pageId);
+  if (from < 0 || !Number.isInteger(targetIndex)) return project;
+  const pages = [...project.pages], [page] = pages.splice(from, 1);
+  pages.splice(Math.max(0, Math.min(targetIndex, pages.length)), 0, page);
+  return pages.every((item, index) => item.id === project.pages[index].id)
+    ? project : { ...project, pages, finalReviewConfirmed: false };
+}
+
+export function findPageReferences(project: Project, targetPageId: string): PageReference[] {
+  const refs: PageReference[] = [];
+  for (const page of project.pages) for (const instance of page.instances) {
+    for (const [fieldId, value] of Object.entries(instance.content)) {
+      if (value === "page:" + targetPageId) refs.push({
+        id: "content:" + page.id + ":" + instance.id + ":" + fieldId,
+        kind: "content", pageId: page.id, instanceId: instance.id, fieldId,
+      });
+    }
+  }
+  for (const item of project.navigationItems ?? []) if (item.destinationKind === "internalPage" && item.destinationPageId === targetPageId) {
+    refs.push({ id: "navigation:" + item.id, kind: "navigation", pageId: targetPageId, navigationItemId: item.id });
+  }
+  return refs;
+}
+
+export function deletePageWithResolution(project: Project, pageId: string, resolutions: Record<string, PageDeletionResolution>): CommandResult<Project> {
+  const page = project.pages.find(item => item.id === pageId);
+  if (!page) return { ok: false, error: "The selected page no longer exists." };
+  if (page.kind === "home" || page.slug === "/") return { ok: false, error: "The homepage cannot be deleted." };
+  const refs = findPageReferences(project, pageId);
+  for (const ref of refs) {
+    const resolution = resolutions[ref.id];
+    if (!resolution) return { ok: false, error: "Resolve every incoming page reference before deleting this page." };
+    if (resolution.action === "retarget" && (!resolution.targetPageId || resolution.targetPageId === pageId ||
+        !project.pages.some(candidate => candidate.id === resolution.targetPageId))) {
+      return { ok: false, error: "Choose an existing page as the new destination for every retargeted reference." };
+    }
+  }
+  let pages = project.pages.map(item => ({
+    ...item, instances: item.instances.map(instance => {
+      const content = { ...instance.content };
+      for (const ref of refs.filter(value => value.kind === "content" && value.instanceId === instance.id && value.pageId === item.id)) {
+        const resolution = resolutions[ref.id];
+        content[ref.fieldId!] = resolution.action === "remove" ? "" : "page:" + resolution.targetPageId;
+      }
+      return { ...instance, content };
+    }),
+  })).filter(item => item.id !== pageId);
+  const navigationItems = (project.navigationItems ?? []).flatMap(item => {
+    if (item.destinationKind !== "internalPage" || item.destinationPageId !== pageId) return [item];
+    const resolution = resolutions["navigation:" + item.id];
+    if (resolution.action === "remove") return [];
+    return [{ ...item, destinationPageId: resolution.targetPageId }];
+  });
+  return { ok: true, value: {
+    ...project, pages, navigationItems,
+    activePageId: project.activePageId === pageId ? pages[0].id : project.activePageId,
+    finalReviewConfirmed: false,
+  } };
+}
+
+export function createNavigationItem(project: Project, input: Omit<NavigationItem, "id" | "order">): CommandResult<Project> {
+  const label = input.label.trim();
+  if (!label || label.length > 60) return { ok: false, error: "Navigation labels must contain between 1 and 60 characters." };
+  if (input.destinationKind === "internalPage" && (!input.destinationPageId || !project.pages.some(page => page.id === input.destinationPageId))) {
+    return { ok: false, error: "Choose an existing page for this navigation item." };
+  }
+  if (input.destinationKind === "externalUrl" && !isValidExternalUrl(input.destinationValue ?? "")) {
+    return { ok: false, error: "Enter a valid HTTPS or HTTP destination." };
+  }
+  if (input.destinationKind === "contact" && !/^(mailto:[^\s@]+@[^\s@]+\.[^\s@]+|tel:\+?[0-9 ()-]{6,})$/i.test(input.destinationValue ?? "")) {
+    return { ok: false, error: "Enter a valid email or telephone contact destination." };
+  }
+  const item: NavigationItem = { ...input, id: id("nav"), label, order: (project.navigationItems ?? []).length };
+  return { ok: true, value: { ...project, navigationItems: [...(project.navigationItems ?? []), item], finalReviewConfirmed: false } };
+}
+
+export function updateNavigationItem(project: Project, itemId: string, patch: Partial<Omit<NavigationItem, "id">>): CommandResult<Project> {
+  const current = (project.navigationItems ?? []).find(item => item.id === itemId);
+  if (!current) return { ok: false, error: "The navigation item no longer exists." };
+  const next = { ...current, ...patch, label: patch.label === undefined ? current.label : patch.label.trim() };
+  if (!next.label || next.label.length > 60) return { ok: false, error: "Navigation labels must contain between 1 and 60 characters." };
+  if (next.destinationKind === "internalPage" && (!next.destinationPageId || !project.pages.some(page => page.id === next.destinationPageId))) {
+    return { ok: false, error: "Choose an existing page for this navigation item." };
+  }
+  if (next.destinationKind === "externalUrl" && !isValidExternalUrl(next.destinationValue ?? "")) return { ok: false, error: "Enter a valid HTTPS or HTTP destination." };
+  return { ok: true, value: { ...project, navigationItems: (project.navigationItems ?? []).map(item => item.id === itemId ? next : item), finalReviewConfirmed: false } };
+}
+
+export function removeNavigationItem(project: Project, itemId: string): Project {
+  return { ...project, navigationItems: (project.navigationItems ?? []).filter(item => item.id !== itemId), finalReviewConfirmed: false };
+}
+
+export function isValidExternalUrl(value: string): boolean {
+  try { const parsed = new URL(value); return (parsed.protocol === "https:" || parsed.protocol === "http:") && Boolean(parsed.hostname); }
+  catch { return false; }
+}
+
+export function validateNavigation(project: Project): { itemId: string; message: string }[] {
+  return (project.navigationItems ?? []).flatMap(item => {
+    if (!item.label.trim()) return [{ itemId: item.id, message: "A navigation item needs a label." }];
+    if (item.destinationKind === "internalPage" && !project.pages.some(page => page.id === item.destinationPageId)) {
+      return [{ itemId: item.id, message: "This navigation item points to a page that no longer exists." }];
+    }
+    if (item.destinationKind === "externalUrl" && !isValidExternalUrl(item.destinationValue ?? "")) {
+      return [{ itemId: item.id, message: "This navigation item has an invalid external URL." }];
+    }
+    return [];
+  });
+}
+
+export function setContentStatus(page: Page, instanceId: string, fieldId: string, status: ContentStatus): CommandResult<Page> {
+  const instance = page.instances.find(item => item.id === instanceId);
+  if (!instance) return { ok: false, error: "The selected section no longer exists." };
+  const sample = getSampleById(instance.sampleId);
+  const field = sample?.fields.find(item => item.id === fieldId);
+  if (!field) return { ok: false, error: "This content field is not supported by the selected design." };
+  const value = instance.content[fieldId] ?? "";
+  if (status === "final") {
+    const error = validateFieldValue(field, value);
+    if (error) return { ok: false, error };
+  }
+  if (status === "placeholder" && !value.trim() && !(instance.placeholderPurposes?.[fieldId]?.trim())) {
+    return { ok: false, error: "Add a purpose before marking an empty field as a placeholder." };
+  }
+  return { ok: true, value: {
+    ...page, instances: page.instances.map(item => item.id === instanceId
+      ? { ...item, contentStatus: { ...(item.contentStatus ?? {}), [fieldId]: status } } : item),
+  } };
+}
+
+export function setContentPlaceholderPurpose(page: Page, instanceId: string, fieldId: string, purpose: string): CommandResult<Page> {
+  const instance = page.instances.find(item => item.id === instanceId);
+  const sample = instance ? getSampleById(instance.sampleId) : undefined;
+  if (!instance || !sample?.fields.some(field => field.id === fieldId)) return { ok: false, error: "This content field is not available." };
+  if (!purpose.trim() || purpose.trim().length > 160) return { ok: false, error: "Placeholder purpose must contain between 1 and 160 characters." };
+  return { ok: true, value: { ...page, instances: page.instances.map(item => item.id === instanceId
+    ? { ...item, placeholderPurposes: { ...(item.placeholderPurposes ?? {}), [fieldId]: purpose.trim() } } : item) } };
+}
+
+export function updateImageSlotMetadata(page: Page, instanceId: string, slotId: string, patch: {
+  altText?: string; meaning?: "informative" | "decorative" | "notYetClassified";
+}): CommandResult<Page> {
+  const instance = page.instances.find(item => item.id === instanceId);
+  const sample = instance ? getSampleById(instance.sampleId) : undefined;
+  if (!instance || !sample?.fields.some(field => field.id === slotId && field.kind === "image")) {
+    return { ok: false, error: "This image slot is not supported by the selected design." };
+  }
+  const current = instance.imageMetadata?.[slotId] ?? { altText: "", meaning: "notYetClassified" as const };
+  const next = { ...current, ...patch, altText: patch.altText === undefined ? current.altText : patch.altText.trim() };
+  if (next.altText.length > 250) return { ok: false, error: "Alternative text must be 250 characters or fewer." };
+  if (next.meaning === "decorative" && next.altText) return { ok: false, error: "Decorative images must use empty alternative text." };
+  return { ok: true, value: { ...page, instances: page.instances.map(item => item.id === instanceId
+    ? { ...item, imageMetadata: { ...(item.imageMetadata ?? {}), [slotId]: next } } : item) } };
+}
+
+export function registerSessionAsset(project: Project, asset: SessionAssetMetadata): CommandResult<Project> {
+  if (!(SESSION_MEDIA_TYPES as readonly string[]).includes(asset.mimeType)) return { ok: false, error: "Choose a JPEG, PNG, or WebP image." };
+  if (asset.size <= 0 || asset.size > SESSION_MEDIA_MAX_BYTES) return { ok: false, error: "Images must be between 1 byte and 8 MB." };
+  if (!Number.isInteger(asset.width) || !Number.isInteger(asset.height) || asset.width < 1 || asset.height < 1 || asset.width > 8000 || asset.height > 8000) {
+    return { ok: false, error: "Image dimensions must be between 1 and 8000 pixels." };
+  }
+  if ((project.assets ?? []).some(item => item.id === asset.id)) return { ok: false, error: "This session asset identifier is already registered." };
+  return { ok: true, value: { ...project, assets: [...(project.assets ?? []), { ...asset, fileName: asset.fileName.replace(/[\\/\\0]/g, "_") }] } };
+}
+
+export function attachSessionAsset(page: Page, instanceId: string, slotId: string, assetId: string, project: Project): CommandResult<Page> {
+  const instance = page.instances.find(item => item.id === instanceId);
+  const sample = instance ? getSampleById(instance.sampleId) : undefined;
+  if (!instance || !sample?.fields.some(field => field.id === slotId && field.kind === "image")) return { ok: false, error: "This image slot is not available." };
+  if (!(project.assets ?? []).some(asset => asset.id === assetId)) return { ok: false, error: "The selected image is not available in this session." };
+  return { ok: true, value: { ...page, instances: page.instances.map(item => item.id === instanceId
+    ? { ...item, placeholders: { ...item.placeholders, [slotId]: { ...(item.placeholders[slotId] ?? { purpose: "Image" }), assetId } } } : item) } };
+}
+
+export function removeSessionAsset(project: Project, assetId: string): CommandResult<Project> {
+  const used = project.pages.some(page => page.instances.some(instance => Object.values(instance.placeholders).some(slot => slot.assetId === assetId)));
+  if (used) return { ok: false, error: "Detach this image from every page before removing it from the session." };
+  return { ok: true, value: { ...project, assets: (project.assets ?? []).filter(asset => asset.id !== assetId) } };
+}
+
+export function evaluateIdentity(identity: Identity): IdentityContrastFinding[] {
+  const roles: Array<{ role: string; foreground: string; background: string; required: number }> = [
+    { role: "Body text on background", foreground: identity.text, background: identity.background, required: 4.5 },
+    { role: "Body text on surface", foreground: identity.text, background: identity.surface, required: 4.5 },
+    { role: "Primary interface element", foreground: identity.primary, background: identity.background, required: 3 },
+    { role: "Accent interface element", foreground: identity.accent, background: identity.surface, required: 3 },
+  ];
+  return roles.map(item => {
+    const ratio = contrastRatio(item.foreground, item.background);
+    return { role: item.role, ratio, required: item.required, passes: ratio !== null && ratio >= item.required };
+  });
+}
+
+export function createIdentityDraft(identity: Identity): WebsiteIdentityOptions {
+  return {
+    direction: identity.direction ?? "editorial",
+    headingFont: identity.headingFont ?? identity.font,
+    bodyFont: identity.bodyFont ?? identity.font,
+    typeScale: identity.typeScale ?? "balanced",
+    imageDirection: identity.imageDirection ?? "natural",
+    buttonStyle: identity.buttonStyle ?? "solid",
+    spacing: identity.spacing ?? "comfortable",
+    secondary: identity.secondary ?? identity.accent,
+    mutedText: identity.mutedText ?? "#59665c",
+    border: identity.border ?? "#e5e2dc",
+  };
+}
+
+export function validateIdentityDraft(draft: WebsiteIdentityOptions): string[] {
+  const errors: string[] = [];
+  if (!VISUAL_DIRECTIONS.some(item => item.id === draft.direction)) errors.push("Choose a published visual direction.");
+  if (!FONT_PAIRINGS.some(pair => pair.heading === draft.headingFont && pair.body === draft.bodyFont)) errors.push("Choose a supported heading and body font pairing.");
+  if (!["compact", "balanced", "expressive"].includes(draft.typeScale)) errors.push("Choose a supported typography scale.");
+  if (!["natural", "editorial", "product", "illustrative"].includes(draft.imageDirection)) errors.push("Choose a supported image direction.");
+  if (!["solid", "outline", "text"].includes(draft.buttonStyle)) errors.push("Choose a supported button style.");
+  if (!["compact", "comfortable", "spacious"].includes(draft.spacing)) errors.push("Choose a supported spacing preset.");
+  for (const [label, value] of [["secondary", draft.secondary], ["muted text", draft.mutedText], ["border", draft.border]] as const) {
+    if (!/^#[0-9a-f]{6}$/i.test(value)) errors.push("The " + label + " color must be a six-digit hex value.");
+  }
+  return errors;
+}
+
+export function applyIdentityDraft(project: Project, draft: WebsiteIdentityOptions): CommandResult<Project> {
+  const errors = validateIdentityDraft(draft);
+  if (errors.length) return { ok: false, error: errors[0] };
+  const direction = VISUAL_DIRECTIONS.find(item => item.id === draft.direction)!;
+  return { ok: true, value: {
+    ...project, identity: {
+      ...project.identity, direction: direction.id, headingFont: draft.headingFont, bodyFont: draft.bodyFont,
+      font: draft.bodyFont, typeScale: draft.typeScale, imageDirection: draft.imageDirection,
+      buttonStyle: draft.buttonStyle, spacing: draft.spacing, secondary: draft.secondary,
+      mutedText: draft.mutedText, border: draft.border,
+    },
+    identityDraft: undefined, finalReviewConfirmed: false,
+  } };
+}
+
+export function evaluateProjectQuality(project: Project): QualityFinding[] {
+  const findings: QualityFinding[] = [];
+  for (const finding of reviewProject(project)) findings.push({
+    id: id("finding"), ruleId: "content.required-or-invalid", severity: finding.severity === "error" ? "blocking" : "warning",
+    pageId: finding.pageId, instanceId: finding.instanceId, fieldId: finding.fieldId,
+    message: finding.message, correctionTarget: { pageId: finding.pageId, instanceId: finding.instanceId, fieldId: finding.fieldId },
+  });
+  const routeMap = new Map<string, Page>();
+  for (const page of project.pages) {
+    const route = normalizePageRoute(page.slug);
+    const previous = routeMap.get(route);
+    if (previous) findings.push({
+      id: id("finding"), ruleId: "page.route.duplicate", severity: "blocking", pageId: page.id,
+      message: "This route is already used by " + previous.name + ".", correctionTarget: { pageId: page.id },
+    });
+    else routeMap.set(route, page);
+    if (!page.name.trim() || !page.metadata?.title.trim()) findings.push({
+      id: id("finding"), ruleId: "page.metadata.missing", severity: "warning", pageId: page.id,
+      message: "Add a meaningful page name and title.", correctionTarget: { pageId: page.id },
+    });
+    for (const instance of page.instances) {
+      const sample = getSampleById(instance.sampleId);
+      if (!sample) continue;
+      for (const field of sample.fields) {
+        const status = instance.contentStatus?.[field.id] ?? ((instance.content[field.id] ?? "").trim() ? "draft" : "missing");
+        if (status === "missing" && field.required) findings.push({
+          id: id("finding"), ruleId: "content.required.missing", severity: "blocking", pageId: page.id,
+          instanceId: instance.id, fieldId: field.id, message: field.label + " is required.",
+          correctionTarget: { pageId: page.id, instanceId: instance.id, fieldId: field.id },
+        });
+        if (status === "placeholder") findings.push({
+          id: id("finding"), ruleId: "content.placeholder", severity: "warning", pageId: page.id,
+          instanceId: instance.id, fieldId: field.id, message: field.label + " is still a placeholder.",
+          correctionTarget: { pageId: page.id, instanceId: instance.id, fieldId: field.id },
+        });
+        if (field.kind === "image") {
+          const slot = instance.placeholders[field.id];
+          const asset = slot?.assetId ? project.assets?.find(item => item.id === slot.assetId) : undefined;
+          if (slot?.assetId && !asset) findings.push({
+            id: id("finding"), ruleId: "media.asset.unavailable", severity: "blocking", pageId: page.id,
+            instanceId: instance.id, fieldId: field.id, message: "The selected image is no longer available in this session.",
+            correctionTarget: { pageId: page.id, instanceId: instance.id, fieldId: field.id },
+          });
+          if (asset) {
+            const metadata = instance.imageMetadata?.[field.id] ?? { altText: "", meaning: "notYetClassified" as const };
+            if (metadata.meaning === "informative" && !metadata.altText.trim()) findings.push({
+              id: id("finding"), ruleId: "media.alt.missing", severity: "blocking", pageId: page.id,
+              instanceId: instance.id, fieldId: field.id, message: "Add alternative text for this informative image.",
+              correctionTarget: { pageId: page.id, instanceId: instance.id, fieldId: field.id },
+            });
+            if (metadata.meaning === "notYetClassified") findings.push({
+              id: id("finding"), ruleId: "media.meaning.unclassified", severity: "warning", pageId: page.id,
+              instanceId: instance.id, fieldId: field.id, message: "Choose whether this image is informative or decorative.",
+              correctionTarget: { pageId: page.id, instanceId: instance.id, fieldId: field.id },
+            });
+          }
+        }
+      }
+    }
+  }
+  for (const issue of validateNavigation(project)) findings.push({
+    id: id("finding"), ruleId: "navigation.invalid", severity: "blocking",
+    pageId: project.activePageId, message: issue.message,
+  });
+  for (const issue of evaluateIdentity(project.identity).filter(item => !item.passes)) findings.push({
+    id: id("finding"), ruleId: "identity.contrast", severity: "warning", pageId: project.pages[0]?.id ?? "",
+    message: issue.role + " contrast is " + (issue.ratio?.toFixed(2) ?? "unavailable") + ":1; target " + issue.required + ":1.",
+  });
+  return findings;
+}
+
+export function getReadinessSummary(project: Project): ReadinessSummary {
+  const findings = evaluateProjectQuality(project);
+  const blocking = findings.filter(item => item.severity === "blocking").length;
+  const warnings = findings.filter(item => item.severity === "warning").length;
+  return {
+    readyForHandoff: blocking === 0, blocking, warnings,
+    informational: findings.filter(item => item.severity === "info").length, findings,
+  };
+}
+
+function stableValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(stableValue);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value as Record<string, unknown>)
+      .sort(([a], [b]) => a.localeCompare(b)).map(([key, entry]) => [key, stableValue(entry)]));
+  }
+  return value;
+}
+
+export function stableSerialize(value: unknown): string {
+  return JSON.stringify(stableValue(value), null, 2);
+}
+
+export function renderMarkdownHandoff(project: Project): string {
+  const lines = [
+    "# " + project.name, "",
+    "> Session-only website design blueprint. This is a design handoff, not a published website.", "",
+    "## Website definition", "- Business type: " + project.businessType, "- Purpose: " + project.purpose,
+    "- Audience: " + (project.audience || "Not specified"), "",
+    "## Visual identity", "- Direction: " + (project.identity.direction ?? project.identity.palette),
+    "- Palette: " + project.identity.palette, "- Primary: " + project.identity.primary,
+    "- Background: " + project.identity.background, "- Surface: " + project.identity.surface,
+    "- Text: " + project.identity.text, "- Accent: " + project.identity.accent,
+    "- Heading font: " + (project.identity.headingFont ?? project.identity.font),
+    "- Body font: " + (project.identity.bodyFont ?? project.identity.font),
+    "- Type scale: " + (project.identity.typeScale ?? "balanced"),
+    "- Image direction: " + (project.identity.imageDirection ?? "natural"),
+    "- Button style: " + (project.identity.buttonStyle ?? "solid"),
+    "- Spacing: " + (project.identity.spacing ?? "comfortable"), "",
+    "## Pages",
+  ];
+  for (const page of project.pages) {
+    lines.push("", "### " + page.name + " (" + page.slug + ")");
+    if (page.purpose) lines.push("- Purpose: " + page.purpose);
+    if (page.metadata?.title) lines.push("- Page title: " + page.metadata.title);
+    if (page.metadata?.description) lines.push("- Description: " + page.metadata.description);
+    for (const breakpoint of ["desktop", "tablet", "mobile"] as const) {
+      lines.push("", "#### " + breakpoint[0].toUpperCase() + breakpoint.slice(1));
+      for (const instanceId of page.layouts[breakpoint].order) {
+        const instance = page.instances.find(item => item.id === instanceId);
+        if (!instance) { lines.push("- [Missing component reference: " + instanceId + "]"); continue; }
+        const sample = getSampleById(instance.sampleId);
+        lines.push("- **" + (sample?.name ?? instance.sampleId) + "** (" + instance.sampleId + "@" + instance.sampleVersion + ")");
+        for (const [fieldId, value] of Object.entries(instance.content)) {
+          lines.push("  - " + fieldId + ": " + (value || "[empty]") + " — " + (instance.contentStatus?.[fieldId] ?? "draft"));
+        }
+        if (page.layouts[breakpoint].hidden.includes(instanceId)) lines.push("  - Visibility: hidden");
+      }
+    }
+  }
+  lines.push("", "## Navigation");
+  for (const item of [...(project.navigationItems ?? [])].sort((a, b) => a.order - b.order)) {
+    lines.push("- " + item.label + " → " + (item.destinationKind === "internalPage"
+      ? project.pages.find(page => page.id === item.destinationPageId)?.slug ?? "[unresolved page]"
+      : item.destinationValue ?? item.destinationKind));
+  }
+  lines.push("", "## Session media", ...(project.assets ?? []).map(asset =>
+    "- " + asset.fileName + " (" + asset.mimeType + ", " + asset.width + "×" + asset.height + ", " + asset.size + " bytes)"));
+  lines.push("", "## Limitations", "- Project data and selected media exist only in the current browser session.", "- This handoff does not publish or deploy a website.");
+  return lines.join("\n");
+}
+
+export function buildBlueprintPayload(project: Project): Record<string, unknown> {
+  const readiness = getReadinessSummary(project);
+  return {
+    schemaId: "https://gaget.dev/schemas/website-design-blueprint",
+    schemaVersion: "1.0.0",
+    status: readiness.readyForHandoff ? "Ready for handoff" : "Incomplete",
+    project,
+    assets: (project.assets ?? []).map(asset => ({ ...asset, binaryIncluded: false })),
+    quality: { blocking: readiness.blocking, warnings: readiness.warnings, findings: readiness.findings },
+  };
+}
+
+export function getActivePage(project: Project): Page {
+  return activePage(project);
+}
+
+export function createPage(project: Project, name: string, slug: string, purpose = ""): CommandResult<Project> {
+  const normalized = normalizePageRoute(slug);
+  if (validatePageRoute(project, normalized).length) return { ok: false, error: validatePageRoute(project, normalized)[0] };
+  const created = createAdditionalPage(project, name, normalized);
+  if (created === project) return { ok: false, error: "Enter a page name and a unique route." };
+  const page = created.pages[created.pages.length - 1];
+  const updated = { ...page, purpose: purpose.trim(), metadata: { title: name.trim(), description: "" } };
+  return { ok: true, value: { ...created, pages: created.pages.map(item => item.id === page.id ? updated : item) } };
+}
+
+export function addSharedSiteElement(project: Project, element: Omit<SharedSiteElement, "id">): CommandResult<Project> {
+  if (!getSampleById(element.sampleId)) return { ok: false, error: "Choose a published catalogue sample." };
+  if ((project.sharedElements ?? []).some(item => item.role === element.role)) return { ok: false, error: "A shared element already exists for this role." };
+  const created: SharedSiteElement = { ...element, id: id("shared-element"), content: { ...element.content }, configuration: { ...element.configuration } };
+  return { ok: true, value: { ...project, sharedElements: [...(project.sharedElements ?? []), created] } };
+}
