@@ -1,5 +1,5 @@
 import {
-  activePage, createAdditionalPage, getSampleById, reviewProject, validateFieldValue, LEVELS, exportReadiness,
+  activePage, createAdditionalPage, getSampleById, reviewProject, validateFieldValue, LEVELS, exportReadiness, validateInternalNavigation,
   type Breakpoint, type CommandResult, type ContentStatus, type Identity, type NavigationItem,
   type Page, type Project, type SessionAssetMetadata, type SharedSiteElement, type WebsiteIdentityOptions,
 } from "./model";
@@ -274,7 +274,7 @@ export function setContentStatus(page: Page, instanceId: string, fieldId: string
     const error = validateFieldValue(field, value);
     if (error) return { ok: false, error };
   }
-  if (status === "placeholder" && !value.trim() && !(instance.placeholderPurposes?.[fieldId]?.trim())) {
+  if (status === "placeholder" && !value.trim() && !(instance.placeholderPurposes?.[fieldId]?.trim()) && !(instance.placeholders[fieldId]?.purpose?.trim())) {
     return { ok: false, error: "Add a purpose before marking an empty field as a placeholder." };
   }
   return { ok: true, value: {
@@ -315,7 +315,7 @@ export function registerSessionAsset(project: Project, asset: SessionAssetMetada
     return { ok: false, error: "Image dimensions must be between 1 and 8000 pixels." };
   }
   if ((project.assets ?? []).some(item => item.id === asset.id)) return { ok: false, error: "This session asset identifier is already registered." };
-  return { ok: true, value: { ...project, assets: [...(project.assets ?? []), { ...asset, fileName: asset.fileName.replaceAll("/", "_").replaceAll("\\\\", "_").replaceAll(String.fromCharCode(0), "_") }] } };
+  return { ok: true, value: { ...project, assets: [...(project.assets ?? []), { ...asset, fileName: asset.fileName.replaceAll("/", "_").replaceAll(String.fromCharCode(92), "_").replaceAll(String.fromCharCode(0), "_") }] } };
 }
 
 export function attachSessionAsset(page: Page, instanceId: string, slotId: string, assetId: string, project: Project): CommandResult<Page> {
@@ -325,6 +325,18 @@ export function attachSessionAsset(page: Page, instanceId: string, slotId: strin
   if (!(project.assets ?? []).some(asset => asset.id === assetId)) return { ok: false, error: "The selected image is not available in this session." };
   return { ok: true, value: { ...page, instances: page.instances.map(item => item.id === instanceId
     ? { ...item, placeholders: { ...item.placeholders, [slotId]: { ...(item.placeholders[slotId] ?? { purpose: "Image" }), assetId } } } : item) } };
+}
+
+export function detachSessionAsset(page: Page, instanceId: string, slotId: string): CommandResult<Page> {
+  const instance = page.instances.find(item => item.id === instanceId);
+  const sample = instance ? getSampleById(instance.sampleId) : undefined;
+  if (!instance || !sample?.fields.some(field => field.id === slotId && field.kind === "image")) {
+    return { ok: false, error: "This image slot is not available." };
+  }
+  const placeholders = { ...instance.placeholders };
+  const current = placeholders[slotId];
+  if (current) placeholders[slotId] = { purpose: current.purpose };
+  return { ok: true, value: { ...page, instances: page.instances.map(item => item.id === instanceId ? { ...item, placeholders } : item) } };
 }
 
 export function removeSessionAsset(project: Project, assetId: string): CommandResult<Project> {
@@ -459,6 +471,12 @@ export function evaluateProjectQuality(project: Project): QualityFinding[] {
   for (const issue of validateNavigation(project)) findings.push({
     id: findingId("navigation.invalid", project.activePageId, issue.itemId), ruleId: "navigation.invalid", severity: "blocking",
     pageId: project.activePageId, message: issue.message,
+  });
+  for (const issue of validateInternalNavigation(project)) findings.push({
+    id: findingId("navigation.internal.invalid", issue.pageId, issue.instanceId, issue.fieldId),
+    ruleId: "navigation.internal.invalid", severity: "blocking", pageId: issue.pageId,
+    instanceId: issue.instanceId, fieldId: issue.fieldId, message: issue.message,
+    correctionTarget: { pageId: issue.pageId, instanceId: issue.instanceId, fieldId: issue.fieldId },
   });
   for (const issue of evaluateIdentity(project.identity).filter(item => !item.passes)) findings.push({
     id: findingId("identity.contrast", project.pages[0]?.id ?? "", issue.role), ruleId: "identity.contrast", severity: "warning", pageId: project.pages[0]?.id ?? "",

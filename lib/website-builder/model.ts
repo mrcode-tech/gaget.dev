@@ -409,8 +409,13 @@ export function updateInstanceContent(page: Page, instanceId: string, fieldId: s
   if (!field) return { ok: false, error: "This field is not supported by the selected design." };
   const error = validateFieldValue({ ...field, required: false }, value);
   if (error) return { ok: false, error };
-  return { ok: true, value: { ...page, instances: page.instances.map(item => item.id === instanceId
-    ? { ...item, content: { ...item.content, [fieldId]: value } } : item) } };
+  return { ok: true, value: { ...page, instances: page.instances.map(item => {
+    if (item.id !== instanceId) return item;
+    const currentStatus = item.contentStatus?.[fieldId];
+    const nextStatus = currentStatus === "placeholder" ? "placeholder" : currentStatus === "final" ? "draft" : value.trim() ? "draft" : "missing";
+    return { ...item, content: { ...item.content, [fieldId]: value },
+      contentStatus: { ...(item.contentStatus ?? {}), [fieldId]: nextStatus } };
+  }) } };
 }
 
 export function updateInstancePlaceholder(page: Page, instanceId: string, slotId: string, purpose: string): CommandResult<Page> {
