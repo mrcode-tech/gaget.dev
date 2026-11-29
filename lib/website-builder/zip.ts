@@ -115,6 +115,7 @@ export async function createWebsiteDesignZip(
   const entries: ZipEntry[] = [];
   const assetPaths: Record<string, string> = {};
   const manifestAssets: Array<Record<string, unknown>> = [];
+  const missingAssetIds: string[] = [];
   const projectAssets = [...(project.assets ?? [])].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
   for (const asset of projectAssets) {
@@ -125,6 +126,7 @@ export async function createWebsiteDesignZip(
     }
     const file = sessionFiles[asset.id];
     if (!file) {
+      missingAssetIds.push(asset.id);
       manifestAssets.push({ assetId: asset.id, originalFileName: asset.fileName, mediaType: asset.mimeType,
         byteSize: asset.size, dimensions: { width: asset.width, height: asset.height }, availability: "missing" });
       continue;
@@ -138,7 +140,7 @@ export async function createWebsiteDesignZip(
       packagedPath, checksum: "CRC-32:" + crc32(bytes).toString(16).padStart(8, "0") });
   }
 
-  const payload = buildBlueprintPayload(project, assetPaths);
+  const payload = buildBlueprintPayload(project, assetPaths, missingAssetIds);
   const projectBytes = encoder.encode(JSON.stringify(payload, null, 2));
   const handoffBytes = encoder.encode(renderMarkdownHandoff(project));
   const status = payload.status;

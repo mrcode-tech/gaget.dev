@@ -156,6 +156,21 @@ describe("website builder advanced domain contracts", () => {
     expect(applyIdentityDraft(project, { ...draft, buttonStyle: "freeform" as "solid" })).toMatchObject({ ok: false });
   });
 
+  it("calculates mission progress separately from user-declared level completion", () => {
+    const project = createProject(input);
+    const first = project.missions[0];
+    const inProgress = { ...project, missions: project.missions.map(item => item.id === first.id ? { ...item, status: "In progress" as const } : item) };
+    const summary = getProgressSummary(inProgress);
+    expect(summary.overallPercent).toBe(0);
+    expect(summary.levels[0].status).toBe("In progress");
+    expect(summary.nextMission?.id).toBe(first.id);
+    const levelOnly = { ...inProgress, completedLevels: [0] };
+    expect(getProgressSummary(levelOnly).overallPercent).toBe(0);
+    expect(getProgressSummary(levelOnly).levels[0].levelComplete).toBe(true);
+    const complete = { ...levelOnly, missions: levelOnly.missions.map(item => item.id === first.id ? { ...item, status: "Complete" as const } : item) };
+    expect(getProgressSummary(complete).overallPercent).toBeGreaterThan(0);
+  });
+
   it("serializes deterministically and includes page, breakpoint, content, and media details in Markdown", () => {
     const project = createProject(input);
     const first = stableSerialize({ z: 1, a: { y: 2, x: 3 } });

@@ -535,20 +535,60 @@ export function renderMarkdownHandoff(project: Project): string {
   }
   lines.push("", "## Session media", ...(project.assets ?? []).map(asset =>
     "- " + asset.fileName + " (" + asset.mimeType + ", " + asset.width + "×" + asset.height + ", " + asset.size + " bytes)"));
-  lines.push("", "## Limitations", "- Project data and selected media exist only in the current browser session.", "- This handoff does not publish or deploy a website.");
+  const readiness = getReadinessSummary(project);
+  const status = readiness.readyForHandoff && exportReadiness(project).status === "Complete" ? "Complete" : "Incomplete";
+  lines.push("", "## Handoff status", "- Status: **" + status + "**",
+    "- Completed missions: " + getProgressSummary(project).completedMissions + "/" + getProgressSummary(project).totalMissions,
+    "- Final review confirmed: " + (project.finalReviewConfirmed ? "Yes" : "No"),
+    "", "## Quality findings");
+  if (!readiness.findings.length) lines.push("- No current findings.");
+  for (const finding of readiness.findings) lines.push("- [" + finding.severity.toUpperCase() + "] " + finding.message);
+  lines.push("", "## Limitations", "- Project data and selected media exist only in the current browser session.",
+    "- Binary media is not embedded in standalone JSON or Markdown; use the ZIP package to include selected available files.",
+    "- This handoff does not publish or deploy a website.");
   return lines.join("\n");
 }
 
-export function buildBlueprintPayload(project: Project): Record<string, unknown> {
+export function buildBlueprintPayload(
+  project: Project, assetPackagePaths: Record<string, string> = {}, missingAssetIds: string[] = [],
+): Record<string, unknown> {
   const readiness = getReadinessSummary(project);
-  const complete = readiness.readyForHandoff && exportReadiness(project).status === "Complete";
+  const exportStatus = readiness.readyForHandoff && exportReadiness(project).status === "Complete" ? "Complete" : "Incomplete";
+  const assets = (project.assets ?? []).map(asset => {
+    const packagedPath = assetPackagePaths[asset.id];
+    const referencedBy = project.pages.flatMap(page => page.instances.flatMap(instance =>
+      Object.entries(instance.placeholders).filter(([, placeholder]) => placeholder.assetId === asset.id)
+        .map(([slotId]) => ({ pageId: page.id, instanceId: instance.id, slotId }))));
+    return {
+      assetId: asset.id, originalFileName: asset.fileName, mediaType: asset.mimeType, byteSize: asset.size,
+      dimensions: { width: asset.width, height: asset.height }, referencedBy,
+      availability: packagedPath ? "available" : missingAssetIds.includes(asset.id) ? "missing" : "notIncluded",
+      ...(packagedPath ? { packagedPath } : {}),
+    };
+  });
+  const progressionSummary = getProgressSummary(project);
+  const qualityFindings = readiness.findings;
   return {
     schemaId: "https://gaget.dev/schemas/website-design-blueprint",
     schemaVersion: "1.0.0",
-    status: complete ? "Complete" : "Incomplete",
+    exportStatus,
+    status: exportStatus,
     project: { ...project, identityDraft: undefined },
-    assets: (project.assets ?? []).map(asset => ({ ...asset, binaryIncluded: false })),
-    quality: { blocking: readiness.blocking, warnings: readiness.warnings, findings: readiness.findings },
+    websiteIdentity: project.identity,
+    sharedElements: project.sharedElements ?? [],
+    pages: project.pages.map((page, pageOrder) => ({ ...page, pageOrder })),
+    navigation: [...(project.navigationItems ?? [])].sort((left, right) => left.order - right.order),
+    progressionSummary,
+    contentAndMediaManifest: assets,
+    qualityFindings,
+    limitations: [
+      "Project data and media exist only in the current browser session.",
+      "Standalone JSON and Markdown do not embed binary media.",
+      "This package is a design handoff, not a published or deployed website.",
+    ],
+    exportOptions: { packagedAssetCount: Object.keys(assetPackagePaths).length },
+    assets,
+    quality: { blocking: readiness.blocking, warnings: readiness.warnings, findings: qualityFindings },
   };
 }
 
