@@ -392,8 +392,12 @@ export function evaluateIdentity(identity: Identity): IdentityContrastFinding[] 
   const roles: Array<{ role: string; foreground: string; background: string; required: number }> = [
     { role: "Body text on background", foreground: identity.text, background: identity.background, required: 4.5 },
     { role: "Body text on surface", foreground: identity.text, background: identity.surface, required: 4.5 },
-    { role: "Primary interface element", foreground: identity.primary, background: identity.background, required: 3 },
-    { role: "Accent interface element", foreground: identity.accent, background: identity.surface, required: 3 },
+    { role: "Muted text on background", foreground: identity.mutedText ?? identity.text, background: identity.background, required: 4.5 },
+    { role: "Muted text on surface", foreground: identity.mutedText ?? identity.text, background: identity.surface, required: 4.5 },
+    { role: "Primary button label on primary surface", foreground: "#ffffff", background: identity.primary, required: 4.5 },
+    { role: "Body text on accent surface", foreground: identity.text, background: identity.accent, required: 4.5 },
+    { role: "Secondary interface element on surface", foreground: identity.secondary ?? identity.primary, background: identity.surface, required: 3 },
+    { role: "Border on surface", foreground: identity.border ?? identity.surface, background: identity.surface, required: 3 },
   ];
   return roles.map(item => {
     const ratio = contrastRatio(item.foreground, item.background);

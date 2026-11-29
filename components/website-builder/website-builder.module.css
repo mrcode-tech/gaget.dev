@@ -54,3 +54,11 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+.preview[data-direction="minimal"] h1,.preview[data-direction="minimal"] h2 { letter-spacing: -0.035em; }
+.preview[data-direction="botanical"] h1,.preview[data-direction="botanical"] h2 { letter-spacing: -0.015em; }
+.preview[data-direction="contemporary"] h1,.preview[data-direction="contemporary"] h2 { letter-spacing: -0.025em; }
+.preview[data-type-scale="compact"] h1 { font-size: clamp(1.35rem, 2vw, 2rem); }
+.preview[data-type-scale="compact"] h2 { font-size: clamp(1.05rem, 1.5vw, 1.45rem); }
+.preview[data-type-scale="expressive"] h1 { font-size: clamp(2.2rem, 4.8vw, 4.5rem); }
+.preview[data-type-scale="expressive"] h2 { font-size: clamp(1.5rem, 3vw, 2.8rem); }

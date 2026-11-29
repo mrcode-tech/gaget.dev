@@ -7,7 +7,7 @@ import {
   duplicatePage, evaluateIdentity, evaluateProjectQuality, findPageReferences, getReadinessSummary, getProgressSummary,
   normalizePageRoute, registerSessionAsset, removeSessionAsset, renderMarkdownHandoff, reorderPage,
   setContentPlaceholderPurpose, setContentStatus, stableSerialize, updateImageSlotMetadata,
-  updatePageMetadata, validatePageRoute,
+  updatePageMetadata, updatePrimaryVisitorAction, updateSharedSiteElementContent, removeSharedSiteElement, validatePageRoute,
 } from "@/lib/website-builder/advanced";
 
 const input = { name: "North Studio", purpose: "Introduce the studio and its services.", businessType: "Studio", audience: "Clients" };
@@ -142,6 +142,19 @@ describe("website builder advanced domain contracts", () => {
     expect(summary.blocking).toBeGreaterThan(0);
   });
 
+  it("evaluates semantic color roles and sample-specific identity compatibility", () => {
+    const project = createProject(input);
+    const draft = createIdentityDraft(project.identity);
+    expect(evaluateIdentity(draft)).toHaveLength(8);
+    expect(evaluateIdentity({ ...draft, mutedText: "#ffffff" }).some(check => check.role.includes("Muted text") && !check.passes)).toBe(true);
+    expect(evaluateIdentity({ ...draft, border: "#ffffff" }).some(check => check.role === "Border on surface" && !check.passes)).toBe(true);
+    const hero = CATALOGUE.find(item => item.id === "hero-editorial")!;
+    const footer = CATALOGUE.find(item => item.id === "footer-simple")!;
+    expect(hero.identityCompatibility.imageDirection).toBe(true);
+    expect(hero.identityCompatibility.buttonStyle).toBe(true);
+    expect(footer.identityCompatibility.imageDirection).toBe(false);
+  });
+
   it("applies a valid identity draft without changing page composition", () => {
     const project = createProject(input);
     const draft = createIdentityDraft(project.identity);
@@ -152,7 +165,7 @@ describe("website builder advanced domain contracts", () => {
       expect(updated.value.pages).toEqual(project.pages);
       expect(updated.value.pages[0].layouts).toEqual(project.pages[0].layouts);
     }
-    expect(evaluateIdentity(project.identity)).toHaveLength(4);
+    expect(evaluateIdentity(project.identity)).toHaveLength(8);
     expect(applyIdentityDraft(project, { ...draft, buttonStyle: "freeform" as "solid" })).toMatchObject({ ok: false });
   });
 

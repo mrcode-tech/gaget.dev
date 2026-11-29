@@ -26,6 +26,9 @@ export type ConfigurationDefinition = { id: string; label: string; defaultValue:
 export type TaxonomyType = { id: string; name: string; description: string };
 export type TaxonomyCategory = { id: string; name: string; description: string; types: TaxonomyType[] };
 export type SampleResponsiveContract = { desktop: string; tablet: string; mobile: string; supportedOverrides: string[] };
+export type IdentityPaletteRole = "primary" | "secondary" | "background" | "surface" | "text" | "accent" | "mutedText" | "border";
+export type IdentityCompatibility = { paletteRoles: IdentityPaletteRole[]; typography: boolean; spacing: boolean; buttonStyle: boolean; imageDirection: boolean; };
+
 export type Sample = {
   id: string;
   version: string;
@@ -138,10 +141,10 @@ export const DEFAULT_MISSIONS: Mission[] = LEVELS.map((title, level) => ({
 }));
 
 export const PALETTES: Identity[] = [
-  { palette: "Warm studio", primary: "#9a5b43", background: "#f4efe8", surface: "#fffdf9", text: "#282522", accent: "#c69b68", font: "Georgia" },
-  { palette: "Botanical", primary: "#536b55", background: "#eff1e9", surface: "#fbfcf8", text: "#252d27", accent: "#b98d62", font: "Arial" },
-  { palette: "Midnight", primary: "#334d68", background: "#edf0f3", surface: "#ffffff", text: "#202a35", accent: "#bd9469", font: "Georgia" },
-  { palette: "Modern mono", primary: "#303030", background: "#f1f1ef", surface: "#ffffff", text: "#171717", accent: "#9b9b91", font: "Arial" },
+  { palette: "Warm studio", primary: "#9a5b43", secondary: "#6f584b", background: "#f4efe8", surface: "#fffdf9", text: "#282522", accent: "#c69b68", mutedText: "#5c5148", border: "#8c8074", font: "Georgia" },
+  { palette: "Botanical", primary: "#536b55", secondary: "#3f5844", background: "#eff1e9", surface: "#fbfcf8", text: "#252d27", accent: "#b98d62", mutedText: "#4d5b50", border: "#7b887d", font: "Arial" },
+  { palette: "Midnight", primary: "#334d68", secondary: "#273e56", background: "#edf0f3", surface: "#ffffff", text: "#202a35", accent: "#bd9469", mutedText: "#47596b", border: "#78858e", font: "Georgia" },
+  { palette: "Modern mono", primary: "#303030", secondary: "#484848", background: "#f1f1ef", surface: "#ffffff", text: "#171717", accent: "#9b9b91", mutedText: "#555555", border: "#8a8a84", font: "Arial" },
 ];
 
 function createId(prefix: string): string {

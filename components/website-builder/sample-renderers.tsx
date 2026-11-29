@@ -210,24 +210,38 @@ export function SampleRendererView(props: SampleRendererProps) {
   if (!Renderer) {
     return <div role="status" className="p-6 text-center text-sm text-amber-700">This sample preview is currently unavailable.</div>;
   }
-  const content = Renderer === ThreeCards
-    ? <ThreeCards {...props} sample={props.sample}/>
-    : <Renderer {...props}/>;
+  const compatibility = props.sample.identityCompatibility;
+  const roles = compatibility.paletteRoles;
+  const effectiveIdentity: Identity = {
+    ...props.identity,
+    primary: roles.includes("primary") ? props.identity.primary : props.sample.accent,
+    secondary: roles.includes("secondary") ? props.identity.secondary ?? props.identity.primary : props.sample.accent,
+    background: roles.includes("background") ? props.identity.background : "#ffffff",
+    surface: roles.includes("surface") ? props.identity.surface : "#ffffff",
+    text: roles.includes("text") ? props.identity.text : "#252525",
+    accent: roles.includes("accent") ? props.identity.accent : props.sample.accent,
+    mutedText: roles.includes("mutedText") ? props.identity.mutedText : props.identity.text,
+    border: roles.includes("border") ? props.identity.border : "#b8b8b8",
+  };
+  const effectiveProps = { ...props, identity: effectiveIdentity };
+  const content = Renderer === ThreeCards ? <ThreeCards {...effectiveProps} sample={props.sample}/> : <Renderer {...effectiveProps}/>;
   return (
     <div className={styles.preview}
       data-breakpoint={props.breakpoint ?? "desktop"}
       data-responsive-columns={props.presentation?.columns}
-      data-type-scale={props.identity.typeScale ?? "balanced"}
-      data-button-style={props.identity.buttonStyle ?? "solid"}
-      data-spacing={props.identity.spacing ?? "comfortable"}
-      data-image-direction={props.identity.imageDirection ?? "natural"}
+      data-direction={props.identity.direction ?? "editorial"}
+      data-type-scale={compatibility.typography ? props.identity.typeScale ?? "balanced" : "balanced"}
+      data-button-style={compatibility.buttonStyle ? props.identity.buttonStyle ?? "solid" : "solid"}
+      data-spacing={compatibility.spacing ? props.identity.spacing ?? "comfortable" : "comfortable"}
+      data-image-direction={compatibility.imageDirection ? props.identity.imageDirection ?? "natural" : "natural"}
+      data-palette-roles={roles.join(" ")}
       style={{
-        "--wb-heading-font": props.identity.headingFont ?? props.identity.font,
-        "--wb-body-font": props.identity.bodyFont ?? props.identity.font,
-        "--wb-primary": props.identity.primary,
-        "--wb-secondary": props.identity.secondary ?? props.identity.accent,
-        "--wb-muted": props.identity.mutedText ?? "#59665c",
-        "--wb-border": props.identity.border ?? "#e5e2dc",
+        "--wb-heading-font": compatibility.typography ? props.identity.headingFont ?? props.identity.font : "inherit",
+        "--wb-body-font": compatibility.typography ? props.identity.bodyFont ?? props.identity.font : "inherit",
+        "--wb-primary": effectiveIdentity.primary,
+        "--wb-secondary": effectiveIdentity.secondary ?? effectiveIdentity.accent,
+        "--wb-muted": effectiveIdentity.mutedText ?? effectiveIdentity.text,
+        "--wb-border": effectiveIdentity.border ?? effectiveIdentity.surface,
       } as CSSProperties}>
       <SampleRendererErrorBoundary key={props.sample.id}>{content}</SampleRendererErrorBoundary>
     </div>

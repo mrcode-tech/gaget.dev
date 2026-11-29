@@ -57,8 +57,8 @@ const inferLayout = (type: string): Sample["layout"] => {
 };
 
 const sample = (
-  definition: Omit<Sample, "version" | "lifecycle" | "secondaryStyles" | "purposes" | "keywords" | "configuration" | "responsive" | "layout"> &
-    Partial<Pick<Sample, "secondaryStyles" | "purposes" | "keywords" | "configuration" | "responsive" | "layout">>,
+  definition: Omit<Sample, "version" | "lifecycle" | "secondaryStyles" | "purposes" | "keywords" | "configuration" | "responsive" | "layout" | "identityCompatibility"> &
+    Partial<Pick<Sample, "secondaryStyles" | "purposes" | "keywords" | "configuration" | "responsive" | "layout" | "identityCompatibility">>,
 ): Sample => {
   const layout = definition.layout ?? inferLayout(definition.type);
   return {
@@ -69,6 +69,13 @@ const sample = (
     keywords: [],
     responsive: responsiveFor(layout),
     ...definition,
+    identityCompatibility: definition.identityCompatibility ?? {
+      paletteRoles: ["primary", "secondary", "background", "surface", "text", "accent", "mutedText", "border"],
+      typography: definition.fields.some(field => ["title", "body", "eyebrow"].includes(field.id)),
+      spacing: true,
+      buttonStyle: definition.fields.some(field => ["button", "action", "cta"].includes(field.id)),
+      imageDirection: definition.fields.some(field => field.kind === "image"),
+    },
     layout,
   };
 };
