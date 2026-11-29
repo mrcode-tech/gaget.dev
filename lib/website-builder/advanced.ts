@@ -1,11 +1,13 @@
 import {
-  CATALOGUE, activePage, createAdditionalPage, getSampleById, reviewProject, validateFieldValue,
+  activePage, createAdditionalPage, getSampleById, reviewProject, validateFieldValue,
   type Breakpoint, type CommandResult, type ContentStatus, type Identity, type NavigationItem,
   type Page, type Project, type SessionAssetMetadata, type SharedSiteElement, type WebsiteIdentityOptions,
 } from "./model";
 
 const id = (prefix: string) => prefix + "-" + (typeof crypto !== "undefined" && "randomUUID" in crypto
   ? crypto.randomUUID() : Math.random().toString(36).slice(2, 14));
+const findingId = (rule: string, pageId: string, instanceId = "", fieldId = "") =>
+  [rule, pageId, instanceId, fieldId].join(":");
 
 export const SESSION_MEDIA_MAX_BYTES = 8 * 1024 * 1024;
 export const SESSION_MEDIA_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
@@ -358,7 +360,7 @@ export function applyIdentityDraft(project: Project, draft: WebsiteIdentityOptio
 export function evaluateProjectQuality(project: Project): QualityFinding[] {
   const findings: QualityFinding[] = [];
   for (const finding of reviewProject(project)) findings.push({
-    id: id("finding"), ruleId: "content.required-or-invalid", severity: finding.severity === "error" ? "blocking" : "warning",
+    id: findingId("content.required-or-invalid", finding.pageId, finding.instanceId, finding.fieldId), ruleId: "content.required-or-invalid", severity: finding.severity === "error" ? "blocking" : "warning",
     pageId: finding.pageId, instanceId: finding.instanceId, fieldId: finding.fieldId,
     message: finding.message, correctionTarget: { pageId: finding.pageId, instanceId: finding.instanceId, fieldId: finding.fieldId },
   });
@@ -367,12 +369,12 @@ export function evaluateProjectQuality(project: Project): QualityFinding[] {
     const route = normalizePageRoute(page.slug);
     const previous = routeMap.get(route);
     if (previous) findings.push({
-      id: id("finding"), ruleId: "page.route.duplicate", severity: "blocking", pageId: page.id,
+      id: findingId("page.route.duplicate", page.id), ruleId: "page.route.duplicate", severity: "blocking", pageId: page.id,
       message: "This route is already used by " + previous.name + ".", correctionTarget: { pageId: page.id },
     });
     else routeMap.set(route, page);
     if (!page.name.trim() || !page.metadata?.title.trim()) findings.push({
-      id: id("finding"), ruleId: "page.metadata.missing", severity: "warning", pageId: page.id,
+      id: findingId("page.metadata.missing", page.id), ruleId: "page.metadata.missing", severity: "warning", pageId: page.id,
       message: "Add a meaningful page name and title.", correctionTarget: { pageId: page.id },
     });
     for (const instance of page.instances) {
@@ -381,12 +383,12 @@ export function evaluateProjectQuality(project: Project): QualityFinding[] {
       for (const field of sample.fields) {
         const status = instance.contentStatus?.[field.id] ?? ((instance.content[field.id] ?? "").trim() ? "draft" : "missing");
         if (status === "missing" && field.required) findings.push({
-          id: id("finding"), ruleId: "content.required.missing", severity: "blocking", pageId: page.id,
+          id: findingId("content.required.missing", page.id, instance.id, field.id), ruleId: "content.required.missing", severity: "blocking", pageId: page.id,
           instanceId: instance.id, fieldId: field.id, message: field.label + " is required.",
           correctionTarget: { pageId: page.id, instanceId: instance.id, fieldId: field.id },
         });
         if (status === "placeholder") findings.push({
-          id: id("finding"), ruleId: "content.placeholder", severity: "warning", pageId: page.id,
+          id: findingId("content.placeholder", page.id, instance.id, field.id), ruleId: "content.placeholder", severity: "warning", pageId: page.id,
           instanceId: instance.id, fieldId: field.id, message: field.label + " is still a placeholder.",
           correctionTarget: { pageId: page.id, instanceId: instance.id, fieldId: field.id },
         });
@@ -394,19 +396,19 @@ export function evaluateProjectQuality(project: Project): QualityFinding[] {
           const slot = instance.placeholders[field.id];
           const asset = slot?.assetId ? project.assets?.find(item => item.id === slot.assetId) : undefined;
           if (slot?.assetId && !asset) findings.push({
-            id: id("finding"), ruleId: "media.asset.unavailable", severity: "blocking", pageId: page.id,
+            id: findingId("media.asset.unavailable", page.id, instance.id, field.id), ruleId: "media.asset.unavailable", severity: "blocking", pageId: page.id,
             instanceId: instance.id, fieldId: field.id, message: "The selected image is no longer available in this session.",
             correctionTarget: { pageId: page.id, instanceId: instance.id, fieldId: field.id },
           });
           if (asset) {
             const metadata = instance.imageMetadata?.[field.id] ?? { altText: "", meaning: "notYetClassified" as const };
             if (metadata.meaning === "informative" && !metadata.altText.trim()) findings.push({
-              id: id("finding"), ruleId: "media.alt.missing", severity: "blocking", pageId: page.id,
+              id: findingId("media.alt.missing", page.id, instance.id, field.id), ruleId: "media.alt.missing", severity: "blocking", pageId: page.id,
               instanceId: instance.id, fieldId: field.id, message: "Add alternative text for this informative image.",
               correctionTarget: { pageId: page.id, instanceId: instance.id, fieldId: field.id },
             });
             if (metadata.meaning === "notYetClassified") findings.push({
-              id: id("finding"), ruleId: "media.meaning.unclassified", severity: "warning", pageId: page.id,
+              id: findingId("media.meaning.unclassified", page.id, instance.id, field.id), ruleId: "media.meaning.unclassified", severity: "warning", pageId: page.id,
               instanceId: instance.id, fieldId: field.id, message: "Choose whether this image is informative or decorative.",
               correctionTarget: { pageId: page.id, instanceId: instance.id, fieldId: field.id },
             });
@@ -416,11 +418,11 @@ export function evaluateProjectQuality(project: Project): QualityFinding[] {
     }
   }
   for (const issue of validateNavigation(project)) findings.push({
-    id: id("finding"), ruleId: "navigation.invalid", severity: "blocking",
+    id: findingId("navigation.invalid", project.activePageId, issue.itemId), ruleId: "navigation.invalid", severity: "blocking",
     pageId: project.activePageId, message: issue.message,
   });
   for (const issue of evaluateIdentity(project.identity).filter(item => !item.passes)) findings.push({
-    id: id("finding"), ruleId: "identity.contrast", severity: "warning", pageId: project.pages[0]?.id ?? "",
+    id: findingId("identity.contrast", project.pages[0]?.id ?? "", issue.role), ruleId: "identity.contrast", severity: "warning", pageId: project.pages[0]?.id ?? "",
     message: issue.role + " contrast is " + (issue.ratio?.toFixed(2) ?? "unavailable") + ":1; target " + issue.required + ":1.",
   });
   return findings;

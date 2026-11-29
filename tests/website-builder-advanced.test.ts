@@ -87,8 +87,10 @@ describe("website builder advanced domain contracts", () => {
     const page = insertSample(activePage(createProject(input)), CATALOGUE.find(sample => sample.id === "hero-editorial")!);
     const instance = page.instances[0];
     expect(setContentStatus(page, instance.id, "title", "final").ok).toBe(true);
-    expect(setContentStatus(page, instance.id, "body", "placeholder")).toMatchObject({ ok: false });
-    const purpose = setContentPlaceholderPurpose(page, instance.id, "body", "Draft the studio introduction.");
+    const emptyBody = { ...page, instances: page.instances.map(item => item.id === instance.id
+      ? { ...item, content: { ...item.content, body: "" } } : item) };
+    expect(setContentStatus(emptyBody, instance.id, "body", "placeholder")).toMatchObject({ ok: false });
+    const purpose = setContentPlaceholderPurpose(emptyBody, instance.id, "body", "Draft the studio introduction.");
     expect(purpose.ok).toBe(true);
     if (purpose.ok) expect(setContentStatus(purpose.value, instance.id, "body", "placeholder").ok).toBe(true);
     expect(setContentStatus(page, instance.id, "title", "missing").ok).toBe(true);
@@ -131,7 +133,10 @@ describe("website builder advanced domain contracts", () => {
     const attached = attachSessionAsset(page, page.instances[0].id, "image", asset.id, registered.value);
     if (!attached.ok) throw new Error(attached.error);
     project = { ...registered.value, pages: [attached.value] };
-    expect(evaluateProjectQuality(project).some(finding => finding.ruleId === "media.meaning.unclassified")).toBe(true);
+    const unclassified = updateImageSlotMetadata(attached.value, page.instances[0].id, "image", { meaning: "informative" });
+    if (!unclassified.ok) throw new Error(unclassified.error);
+    project = { ...registered.value, pages: [unclassified.value] };
+    expect(evaluateProjectQuality(project).some(finding => finding.ruleId === "media.alt.missing")).toBe(true);
     const summary = getReadinessSummary(project);
     expect(summary.readyForHandoff).toBe(false);
     expect(summary.blocking).toBeGreaterThan(0);
