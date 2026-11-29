@@ -17,7 +17,8 @@ export type SampleRendererProps = {
 function Placeholder({ label, tone = "#d8d2c7", src, assetId, assetUrls, altText, decorative }: {
   label: string; tone?: string; src?: string; assetId?: string; assetUrls?: Record<string, string>; altText?: string; decorative?: boolean;
 }) {
-  const safeSource = assetId ? assetUrls?.[assetId] : src && /^(https?:\\/\\/|data:image\\/)/i.test(src) ? src : undefined;
+  const safeExternal = src && (src.startsWith("https://") || src.startsWith("http://") || src.startsWith("data:image/"));
+  const safeSource = assetId ? assetUrls?.[assetId] : safeExternal ? src : undefined;
   return <div className="relative grid min-h-20 place-items-center overflow-hidden rounded-sm px-2 text-center text-[10px]" style={{ background: tone }}>
     {safeSource ? <img src={safeSource} alt={decorative ? "" : (altText?.trim() || label)} loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" /> : <span role="img" aria-label={label}>{label}</span>}
   </div>;

@@ -282,7 +282,7 @@ export function registerSessionAsset(project: Project, asset: SessionAssetMetada
     return { ok: false, error: "Image dimensions must be between 1 and 8000 pixels." };
   }
   if ((project.assets ?? []).some(item => item.id === asset.id)) return { ok: false, error: "This session asset identifier is already registered." };
-  return { ok: true, value: { ...project, assets: [...(project.assets ?? []), { ...asset, fileName: asset.fileName.replace(/[\\/\\0]/g, "_") }] } };
+  return { ok: true, value: { ...project, assets: [...(project.assets ?? []), { ...asset, fileName: asset.fileName.replaceAll("/", "_").replaceAll("\\\\", "_").replaceAll(String.fromCharCode(0), "_") }] } };
 }
 
 export function attachSessionAsset(page: Page, instanceId: string, slotId: string, assetId: string, project: Project): CommandResult<Page> {
@@ -448,7 +448,7 @@ function stableValue(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(stableValue);
   if (value && typeof value === "object") {
     return Object.fromEntries(Object.entries(value as Record<string, unknown>)
-      .sort(([a], [b]) => a.localeCompare(b)).map(([key, entry]) => [key, stableValue(entry)]));
+      .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([key, entry]) => [key, stableValue(entry)]));
   }
   return value;
 }
@@ -508,10 +508,11 @@ export function renderMarkdownHandoff(project: Project): string {
 
 export function buildBlueprintPayload(project: Project): Record<string, unknown> {
   const readiness = getReadinessSummary(project);
+  const complete = readiness.readyForHandoff && project.finalReviewConfirmed && project.missions.every(mission => mission.status === "Complete");
   return {
     schemaId: "https://gaget.dev/schemas/website-design-blueprint",
     schemaVersion: "1.0.0",
-    status: readiness.readyForHandoff ? "Ready for handoff" : "Incomplete",
+    status: complete ? "Complete" : "Incomplete",
     project,
     assets: (project.assets ?? []).map(asset => ({ ...asset, binaryIncluded: false })),
     quality: { blocking: readiness.blocking, warnings: readiness.warnings, findings: readiness.findings },
