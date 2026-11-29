@@ -1,5 +1,5 @@
 import {
-  activePage, createAdditionalPage, getSampleById, reviewProject, validateFieldValue,
+  activePage, createAdditionalPage, getSampleById, reviewProject, validateFieldValue, LEVELS, exportReadiness,
   type Breakpoint, type CommandResult, type ContentStatus, type Identity, type NavigationItem,
   type Page, type Project, type SessionAssetMetadata, type SharedSiteElement, type WebsiteIdentityOptions,
 } from "./model";
@@ -40,6 +40,39 @@ export type QualityFinding = {
 export type ReadinessSummary = {
   readyForHandoff: boolean; blocking: number; warnings: number; informational: number; findings: QualityFinding[];
 };
+export type LevelProgress = {
+  level: number; title: string; completedMissions: number; totalMissions: number;
+  percent: number; levelComplete: boolean; status: "Not started" | "In progress" | "Complete" | "Needs review";
+  missions: Project["missions"];
+};
+export type ProgressSummary = {
+  overallPercent: number; completedMissions: number; totalMissions: number;
+  nextMission: Project["missions"][number] | null; levels: LevelProgress[];
+};
+export function getProgressSummary(project: Project): ProgressSummary {
+  const completedMissions = project.missions.filter(mission => mission.status === "Complete").length;
+  const totalMissions = project.missions.length;
+  const levels = LEVELS.map((title, level) => {
+    const missions = project.missions.filter(mission => mission.level === level);
+    const completed = missions.filter(mission => mission.status === "Complete").length;
+    const hasReview = missions.some(mission => mission.status === "Needs review");
+    const hasProgress = missions.some(mission => mission.status === "In progress");
+    const levelComplete = project.completedLevels.includes(level);
+    return {
+      level, title, completedMissions: completed, totalMissions: missions.length,
+      percent: missions.length ? Math.round(completed / missions.length * 100) : 0,
+      levelComplete,
+      status: levelComplete ? "Complete" as const : hasReview ? "Needs review" as const : hasProgress ? "In progress" as const : "Not started" as const,
+      missions,
+    };
+  });
+  return {
+    overallPercent: totalMissions ? Math.round(completedMissions / totalMissions * 100) : 0,
+    completedMissions, totalMissions,
+    nextMission: project.missions.find(mission => mission.status !== "Complete") ?? null,
+    levels,
+  };
+}
 
 export function normalizePageRoute(route: string): string {
   const trimmed = route.trim().replace(/\\/g, "/");
@@ -508,12 +541,12 @@ export function renderMarkdownHandoff(project: Project): string {
 
 export function buildBlueprintPayload(project: Project): Record<string, unknown> {
   const readiness = getReadinessSummary(project);
-  const complete = readiness.readyForHandoff && project.finalReviewConfirmed && project.missions.every(mission => mission.status === "Complete");
+  const complete = readiness.readyForHandoff && exportReadiness(project).status === "Complete";
   return {
     schemaId: "https://gaget.dev/schemas/website-design-blueprint",
     schemaVersion: "1.0.0",
     status: complete ? "Complete" : "Incomplete",
-    project,
+    project: { ...project, identityDraft: undefined },
     assets: (project.assets ?? []).map(asset => ({ ...asset, binaryIncluded: false })),
     quality: { blocking: readiness.blocking, warnings: readiness.warnings, findings: readiness.findings },
   };
