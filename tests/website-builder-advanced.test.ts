@@ -3,7 +3,7 @@ import {
   activePage, CATALOGUE, createProject, insertSample, markMissionsForReview,
 } from "@/lib/website-builder/model";
 import {
-  addSharedSiteElement, applyIdentityDraft, attachSessionAsset, buildBlueprintPayload, createIdentityDraft, createPage, createPageFromStarter, deletePageWithResolution,
+  addSharedSiteElement, applyIdentityDraft, attachSessionAsset, buildBlueprintPayload, createIdentityDraft, createPage, createPageFromStarter, deletePageWithResolution, isValidContactDestination, validateNavigation,
   duplicatePage, evaluateIdentity, evaluateProjectQuality, findPageReferences, getReadinessSummary, getProgressSummary,
   normalizePageRoute, registerSessionAsset, removeSessionAsset, renderMarkdownHandoff, reorderPage,
   setContentPlaceholderPurpose, setContentStatus, stableSerialize, updateImageSlotMetadata,
@@ -227,6 +227,38 @@ describe("website builder advanced domain contracts", () => {
     const required = updatePrimaryVisitorAction(optional.value, page.id, { applicability: "required" });
     expect(required.ok).toBe(true);
     if (required.ok) expect(evaluateProjectQuality(required.value).some(finding => finding.ruleId === "homepage.primary-action.incomplete")).toBe(true);
+  });
+
+  it("tracks primary-action page references and resolves them before deletion", () => {
+    const project = createProject(input);
+    const created = createPage(project, "About", "/about");
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const about = created.value.pages.find(page => page.slug === "/about")!;
+    const action = updatePrimaryVisitorAction(created.value, created.value.pages[0].id, {
+      label: "Learn more", intent: "learnMore", applicability: "required",
+      destinationKind: "internalPage", destinationPageId: about.id,
+    });
+    expect(action.ok).toBe(true);
+    if (!action.ok) return;
+    const refs = findPageReferences(action.value, about.id);
+    expect(refs.some(ref => ref.kind === "primaryAction")).toBe(true);
+    const ref = refs.find(item => item.kind === "primaryAction")!;
+    const deleted = deletePageWithResolution(action.value, about.id, { [ref.id]: { action: "remove" } });
+    expect(deleted.ok).toBe(true);
+    if (deleted.ok) expect(deleted.value.pages[0].primaryVisitorAction?.applicability).toBe("notApplicable");
+  });
+
+  it("validates email and telephone contact destinations and reports invalid navigation drafts", () => {
+    expect(isValidContactDestination("mailto:hello@example.com")).toBe(true);
+    expect(isValidContactDestination("tel:+1 212 555 0199")).toBe(true);
+    expect(isValidContactDestination("mailto:bad-address")).toBe(false);
+    const project = createProject(input);
+    const item = {
+      id: "nav-invalid", label: "Contact", order: 0, destinationKind: "contact" as const,
+      destinationValue: "mailto:bad-address", visibleOn: ["desktop" as const],
+    };
+    expect(validateNavigation({ ...project, navigationItems: [item] })).toHaveLength(1);
   });
 
   it("serializes deterministically and includes page, breakpoint, content, and media details in Markdown", () => {

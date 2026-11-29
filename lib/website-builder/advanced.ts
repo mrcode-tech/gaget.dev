@@ -243,7 +243,8 @@ export function isValidContactDestination(value: string): boolean {
   if (value.toLowerCase().startsWith("mailto:")) {
     const address = value.slice(7);
     const at = address.indexOf("@");
-    return at > 0 && address.indexOf(".", at) > at + 1 && !/[\\s]/.test(address);
+    return at > 0 && address.indexOf(".", at) > at + 1 &&
+      !address.includes(" ") && !address.includes(String.fromCharCode(9)) && !address.includes(String.fromCharCode(10));
   }
   if (value.toLowerCase().startsWith("tel:")) {
     const number = value.slice(4);

@@ -714,7 +714,9 @@ export function removePage(project: Project, pageId: string): Project {
     Object.values(instance.content).some(value => value === "page:" + pageId)));
   const incomingNavigationReference = (project.navigationItems ?? []).some(item =>
     item.destinationKind === "internalPage" && item.destinationPageId === pageId);
-  if (incomingContentReference || incomingNavigationReference) return project;
+  const incomingPrimaryActionReference = project.pages.some(page =>
+    page.primaryVisitorAction?.destinationKind === "internalPage" && page.primaryVisitorAction.destinationPageId === pageId);
+  if (incomingContentReference || incomingNavigationReference || incomingPrimaryActionReference) return project;
   const pages = project.pages.filter(page => page.id !== pageId);
   return { ...project, pages, activePageId: project.activePageId === pageId ? pages[0].id : project.activePageId };
 }
