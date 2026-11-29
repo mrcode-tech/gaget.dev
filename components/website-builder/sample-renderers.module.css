@@ -1,0 +1,80 @@
+.preview {
+  width: 100%;
+  min-width: 0;
+}
+
+.preview[data-breakpoint="tablet"]:not([data-responsive-columns]) :global(.grid-cols-3),
+.preview[data-breakpoint="tablet"]:not([data-responsive-columns]) :global(.grid-cols-4) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.preview[data-breakpoint="mobile"]:not([data-responsive-columns]) :global(.grid-cols-2),
+.preview[data-breakpoint="mobile"]:not([data-responsive-columns]) :global(.grid-cols-3),
+.preview[data-breakpoint="mobile"]:not([data-responsive-columns]) :global(.grid-cols-4) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.preview[data-breakpoint="mobile"] :global(.text-3xl) {
+  font-size: 1.45rem;
+  line-height: 1.15;
+}
+
+.preview[data-breakpoint="mobile"] :global(.px-8) {
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+
+.preview[data-breakpoint="mobile"] :global(.gap-4) {
+  gap: 0.65rem;
+}
+
+.preview {
+  font-family: var(--wb-body-font, sans-serif);
+}
+.preview :global(h1),
+.preview :global(h2),
+.preview :global(h3),
+.preview :global(h4) {
+  font-family: var(--wb-heading-font, serif);
+}
+.preview[data-type-scale="compact"] :global(h1),
+.preview[data-type-scale="compact"] :global(h2),
+.preview[data-type-scale="compact"] :global(h3),
+.preview[data-type-scale="compact"] :global(h4) {
+  letter-spacing: -0.015em;
+}
+.preview[data-type-scale="expressive"] :global(h1),
+.preview[data-type-scale="expressive"] :global(h2),
+.preview[data-type-scale="expressive"] :global(h3) {
+  letter-spacing: -0.035em;
+}
+.preview[data-spacing="compact"] :global(.p-5),
+.preview[data-spacing="compact"] :global(.px-6) {
+  padding: 0.8rem;
+}
+.preview[data-spacing="spacious"] :global(.p-5),
+.preview[data-spacing="spacious"] :global(.px-6) {
+  padding: 1.65rem;
+}
+.preview[data-image-direction="editorial"] :global(img) {
+  filter: saturate(0.82) contrast(1.04);
+}
+.preview[data-image-direction="product"] :global(img) {
+  object-fit: contain;
+  background: #ffffff;
+}
+.preview[data-image-direction="illustrative"] :global(img) {
+  filter: saturate(1.2) contrast(1.05);
+}
+.preview[data-button-style="outline"] :global([data-identity-role="button"]) {
+  background: transparent !important;
+  border: 1px solid var(--wb-primary) !important;
+  color: var(--wb-primary) !important;
+}
+.preview[data-button-style="text"] :global([data-identity-role="button"]) {
+  background: transparent !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--wb-primary) !important;
+  border-radius: 0 !important;
+  color: var(--wb-primary) !important;
+}
