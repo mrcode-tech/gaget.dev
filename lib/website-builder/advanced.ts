@@ -1,5 +1,5 @@
 import {
-  activePage, createAdditionalPage, getSampleById, reviewProject, validateFieldValue, LEVELS, exportReadiness, validateInternalNavigation, contrastRatio,
+  activePage, createAdditionalPage, getSampleById, reviewProject, validateFieldValue, LEVELS, exportReadiness, validateInternalNavigation, contrastRatio, insertSample,
   type Breakpoint, type CommandResult, type ContentStatus, type Identity, type NavigationItem,
   type Page, type Project, type SessionAssetMetadata, type SharedSiteElement, type WebsiteIdentityOptions,
 } from "./model";
@@ -8,6 +8,17 @@ const id = (prefix: string) => prefix + "-" + (typeof crypto !== "undefined" && 
   ? crypto.randomUUID() : Math.random().toString(36).slice(2, 14));
 const findingId = (rule: string, pageId: string, instanceId = "", fieldId = "") =>
   [rule, pageId, instanceId, fieldId].join(":");
+
+export type PageStarter = { id: string; name: string; description: string; purpose: string; sampleIds: string[] };
+export const PAGE_STARTERS: PageStarter[] = [
+  { id: "about", name: "About", description: "Introduce the people, story and values behind the business.", purpose: "Explain who the business is and why it exists.", sampleIds: ["hero-minimal", "story-split", "team-grid"] },
+  { id: "contact", name: "Contact", description: "Make it easy for visitors to reach the business.", purpose: "Help visitors choose a clear contact method.", sampleIds: ["hero-minimal", "contact-details", "contact-banner"] },
+  { id: "collection", name: "Collection or listing", description: "Organize products, categories or work into a browsable collection.", purpose: "Help visitors explore the available collection.", sampleIds: ["hero-editorial", "category-tiles", "product-grid-editorial"] },
+  { id: "detail", name: "Product or service detail", description: "Focus attention on one offer and its key information.", purpose: "Explain one product or service and its value.", sampleIds: ["hero-editorial", "featured-product", "trust-strip"] },
+  { id: "faq", name: "FAQ", description: "Answer common questions and provide a clear next step.", purpose: "Resolve visitor questions before they contact the business.", sampleIds: ["hero-minimal", "faq-list", "contact-details"] },
+  { id: "service", name: "Service", description: "Explain a service, process, proof and next action.", purpose: "Help visitors understand a service and request it.", sampleIds: ["hero-editorial", "features-grid", "process-steps", "testimonial-quote", "contact-banner"] },
+  { id: "campaign", name: "Campaign", description: "Create a focused landing page for one promotion or announcement.", purpose: "Guide visitors toward one campaign action.", sampleIds: ["hero-bold", "features-grid", "stats-band", "cta-minimal"] },
+];
 
 export const SESSION_MEDIA_MAX_BYTES = 8 * 1024 * 1024;
 export const SESSION_MEDIA_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
@@ -440,6 +451,19 @@ export function evaluateProjectQuality(project: Project): QualityFinding[] {
       message: "This route is already used by " + previous.name + ".", correctionTarget: { pageId: page.id },
     });
     else routeMap.set(route, page);
+    const action = page.primaryVisitorAction;
+    if (action?.applicability === "required") {
+      const destinationValid = action.destinationKind === "internalPage"
+        ? Boolean(action.destinationPageId && project.pages.some(candidate => candidate.id === action.destinationPageId))
+        : action.destinationKind === "externalUrl" ? isValidExternalUrl(action.destinationValue ?? "")
+        : action.destinationKind === "contact" ? isValidContactDestination(action.destinationValue ?? "")
+        : Boolean(action.destinationValue?.trim());
+      if (!action.label.trim() || !destinationValid) findings.push({
+        id: findingId("homepage.primary-action.incomplete", page.id), ruleId: "homepage.primary-action.incomplete",
+        severity: "blocking", pageId: page.id, message: "Complete the required primary visitor action label and destination.",
+        correctionTarget: { pageId: page.id },
+      });
+    }
     if (!page.name.trim() || !page.metadata?.title.trim()) findings.push({
       id: findingId("page.metadata.missing", page.id), ruleId: "page.metadata.missing", severity: "warning", pageId: page.id,
       message: "Add a meaningful page name and title.", correctionTarget: { pageId: page.id },
@@ -547,6 +571,11 @@ export function renderMarkdownHandoff(project: Project): string {
     if (page.purpose) lines.push("- Purpose: " + page.purpose);
     if (page.metadata?.title) lines.push("- Page title: " + page.metadata.title);
     if (page.metadata?.description) lines.push("- Description: " + page.metadata.description);
+    if (page.primaryVisitorAction) lines.push("- Primary visitor action: " + (page.primaryVisitorAction.label || "[not labelled]")
+      + " · " + page.primaryVisitorAction.intent + " · " + page.primaryVisitorAction.applicability
+      + " · " + (page.primaryVisitorAction.destinationKind === "internalPage"
+        ? project.pages.find(candidate => candidate.id === page.primaryVisitorAction?.destinationPageId)?.slug ?? "[unresolved page]"
+        : page.primaryVisitorAction.destinationValue ?? page.primaryVisitorAction.destinationKind));
     for (const breakpoint of ["desktop", "tablet", "mobile"] as const) {
       lines.push("", "#### " + breakpoint[0].toUpperCase() + breakpoint.slice(1));
       for (const instanceId of page.layouts[breakpoint].order) {
@@ -560,6 +589,12 @@ export function renderMarkdownHandoff(project: Project): string {
         if (page.layouts[breakpoint].hidden.includes(instanceId)) lines.push("  - Visibility: hidden");
       }
     }
+  }
+  lines.push("", "## Shared website elements");
+  for (const element of project.sharedElements ?? []) {
+    const definition = getSampleById(element.sampleId);
+    lines.push("- **" + element.role + "**: " + (definition?.name ?? element.sampleId) + " (" + element.sampleId + "@" + element.sampleVersion + ")");
+    for (const [fieldId, value] of Object.entries(element.content)) lines.push("  - " + fieldId + ": " + (value || "[empty]"));
   }
   lines.push("", "## Navigation");
   for (const item of [...(project.navigationItems ?? [])].sort((a, b) => a.order - b.order)) {
@@ -636,13 +671,88 @@ export function createPage(project: Project, name: string, slug: string, purpose
   const created = createAdditionalPage(project, name, normalized);
   if (created === project) return { ok: false, error: "Enter a page name and a unique route." };
   const page = created.pages[created.pages.length - 1];
-  const updated = { ...page, purpose: purpose.trim(), metadata: { title: name.trim(), description: "" } };
+  const updated = { ...page, purpose: purpose.trim(), metadata: { title: name.trim(), description: "" },
+    sharedElementReferences: (project.sharedElements ?? []).map(element => element.id) };
   return { ok: true, value: { ...created, pages: created.pages.map(item => item.id === page.id ? updated : item) } };
+}
+
+export function createPageFromStarter(project: Project, name: string, slug: string, starterId: string): CommandResult<Project> {
+  const starter = PAGE_STARTERS.find(item => item.id === starterId);
+  if (!starter) return { ok: false, error: "Choose a published page starter." };
+  const created = createPage(project, name, slug, starter.purpose);
+  if (!created.ok) return created;
+  let next = created.value;
+  let page = activePage(next);
+  for (const sampleId of starter.sampleIds) {
+    const definition = getSampleById(sampleId);
+    if (!definition) return { ok: false, error: "The selected page starter references an unavailable catalogue design." };
+    page = insertSample(page, definition);
+  }
+  next = { ...next, pages: next.pages.map(item => item.id === page.id ? page : item) };
+  return { ok: true, value: next };
+}
+
+export function updatePrimaryVisitorAction(project: Project, pageId: string, patch: Partial<NonNullable<Page["primaryVisitorAction"]>>): CommandResult<Project> {
+  const page = project.pages.find(item => item.id === pageId);
+  if (!page) return { ok: false, error: "The selected page no longer exists." };
+  const current = page.primaryVisitorAction ?? {
+    label: "", intent: "other" as const, applicability: "optional" as const, destinationKind: "externalUrl" as const,
+  };
+  const next = { ...current, ...patch, label: patch.label === undefined ? current.label : patch.label.trim() };
+  if (next.label.length > 60) return { ok: false, error: "Primary action labels must be 60 characters or fewer." };
+  if (next.destinationKind === "internalPage" && next.destinationPageId && !project.pages.some(item => item.id === next.destinationPageId)) {
+    return { ok: false, error: "Choose an existing page as the action destination." };
+  }
+  return { ok: true, value: {
+    ...project, finalReviewConfirmed: false,
+    pages: project.pages.map(item => item.id === pageId ? { ...item, primaryVisitorAction: next } : item),
+  } };
+}
+
+export function updateSharedSiteElementContent(project: Project, elementId: string, fieldId: string, value: string): CommandResult<Project> {
+  const element = (project.sharedElements ?? []).find(item => item.id === elementId);
+  const sample = element ? getSampleById(element.sampleId) : undefined;
+  const field = sample?.fields.find(item => item.id === fieldId);
+  if (!element || !field) return { ok: false, error: "This shared element field is unavailable." };
+  const error = validateFieldValue({ ...field, required: false }, value);
+  if (error) return { ok: false, error };
+  return { ok: true, value: {
+    ...project, finalReviewConfirmed: false,
+    sharedElements: (project.sharedElements ?? []).map(item => item.id === elementId
+      ? { ...item, content: { ...item.content, [fieldId]: value } } : item),
+  } };
+}
+
+export function updateSharedSiteElementConfiguration(project: Project, elementId: string, optionId: string, value: string): CommandResult<Project> {
+  const element = (project.sharedElements ?? []).find(item => item.id === elementId);
+  const sample = element ? getSampleById(element.sampleId) : undefined;
+  const option = sample?.configuration?.find(item => item.id === optionId);
+  if (!element || !option || !option.options.includes(value)) return { ok: false, error: "Choose a supported shared-element setting." };
+  return { ok: true, value: {
+    ...project, finalReviewConfirmed: false,
+    sharedElements: (project.sharedElements ?? []).map(item => item.id === elementId
+      ? { ...item, configuration: { ...item.configuration, [optionId]: value } } : item),
+  } };
+}
+
+export function removeSharedSiteElement(project: Project, elementId: string): Project {
+  return {
+    ...project, finalReviewConfirmed: false,
+    sharedElements: (project.sharedElements ?? []).filter(item => item.id !== elementId),
+    pages: project.pages.map(page => ({ ...page, sharedElementReferences: (page.sharedElementReferences ?? []).filter(id => id !== elementId) })),
+  };
 }
 
 export function addSharedSiteElement(project: Project, element: Omit<SharedSiteElement, "id">): CommandResult<Project> {
   if (!getSampleById(element.sampleId)) return { ok: false, error: "Choose a published catalogue sample." };
   if ((project.sharedElements ?? []).some(item => item.role === element.role)) return { ok: false, error: "A shared element already exists for this role." };
-  const created: SharedSiteElement = { ...element, id: id("shared-element"), content: { ...element.content }, configuration: { ...element.configuration } };
-  return { ok: true, value: { ...project, sharedElements: [...(project.sharedElements ?? []), created] } };
+  const created: SharedSiteElement = {
+    ...element, id: id("shared-element"), content: { ...element.content }, configuration: { ...element.configuration },
+    placeholders: element.placeholders ? { ...element.placeholders } : {},
+    imageMetadata: element.imageMetadata ? { ...element.imageMetadata } : {},
+  };
+  return { ok: true, value: {
+    ...project, finalReviewConfirmed: false, sharedElements: [...(project.sharedElements ?? []), created],
+    pages: project.pages.map(page => ({ ...page, sharedElementReferences: [...new Set([...(page.sharedElementReferences ?? []), created.id])] })),
+  } };
 }

@@ -58,6 +58,14 @@ export type NavigationItem = {
 export type SharedSiteElement = {
   id: string; role: "header" | "navigation" | "footer" | "other";
   sampleId: string; sampleVersion: string; content: Record<string, string>; configuration: Record<string, string>;
+  placeholders?: Record<string, { purpose: string; assetId?: string }>;
+  imageMetadata?: Record<string, ImageSlotMetadata>;
+};
+export type PrimaryVisitorAction = {
+  label: string; intent: "browse" | "contact" | "request" | "signUp" | "purchaseIntent" | "learnMore" | "other";
+  applicability: "required" | "optional" | "notApplicable";
+  destinationKind: "internalPage" | "externalUrl" | "contact" | "other";
+  destinationPageId?: string; destinationValue?: string;
 };
 export type SessionAssetMetadata = {
   id: string; fileName: string; mimeType: string; size: number; width: number; height: number;
@@ -80,6 +88,7 @@ export type Page = {
   id: string; name: string; slug: string; instances: Instance[]; layouts: Record<Breakpoint, ResponsiveLayout>;
   kind?: "home" | "standard"; purpose?: string; description?: string;
   metadata?: { title: string; description: string }; sharedElementReferences?: string[];
+  primaryVisitorAction?: PrimaryVisitorAction;
 };
 export type MissionStatus = "Not started" | "In progress" | "Complete" | "Needs review";
 export type Mission = { id: string; title: string; level: number; status: MissionStatus; notNeeded: boolean };
