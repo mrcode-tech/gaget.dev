@@ -1,5 +1,5 @@
 import {
-  activePage, createAdditionalPage, getSampleById, reviewProject, validateFieldValue, LEVELS, exportReadiness, validateInternalNavigation,
+  activePage, createAdditionalPage, getSampleById, reviewProject, validateFieldValue, LEVELS, exportReadiness, validateInternalNavigation, contrastRatio,
   type Breakpoint, type CommandResult, type ContentStatus, type Identity, type NavigationItem,
   type Page, type Project, type SessionAssetMetadata, type SharedSiteElement, type WebsiteIdentityOptions,
 } from "./model";
@@ -190,7 +190,7 @@ export function deletePageWithResolution(project: Project, pageId: string, resol
       return { ok: false, error: "Choose an existing page as the new destination for every retargeted reference." };
     }
   }
-  let pages = project.pages.map(item => ({
+  const pages = project.pages.map(item => ({
     ...item, instances: item.instances.map(instance => {
       const content = { ...instance.content };
       for (const ref of refs.filter(value => value.kind === "content" && value.instanceId === instance.id && value.pageId === item.id)) {

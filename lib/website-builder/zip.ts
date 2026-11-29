@@ -102,7 +102,12 @@ export function createZipArchive(entries: ZipEntry[]): Blob {
   write32(endView, 12, centralSize);
   write32(endView, 16, localOffset);
   write16(endView, 20, 0);
-  return new Blob([...localParts, ...centralParts, end], { type: "application/zip" });
+  const parts: ArrayBuffer[] = [...localParts, ...centralParts, end].map(bytes => {
+    const buffer = new ArrayBuffer(bytes.byteLength);
+    new Uint8Array(buffer).set(bytes);
+    return buffer;
+  });
+  return new Blob(parts, { type: "application/zip" });
 }
 
 export async function createWebsiteDesignZip(
