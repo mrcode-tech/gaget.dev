@@ -14,10 +14,12 @@ export type SampleRendererProps = {
   imageMetadata?: Record<string, { altText: string; meaning: "informative" | "decorative" | "notYetClassified" }>;
 };
 
-function Placeholder({ label, tone = "#d8d2c7", src }: { label: string; tone?: string; src?: string }) {
-  const safeSource = src && /^(https?:\/\/|data:image\/)/i.test(src) ? src : undefined;
-  return <div role="img" aria-label={label} className="relative grid min-h-20 place-items-center overflow-hidden rounded-sm px-2 text-center text-[10px]" style={{ background: tone }}>
-    {safeSource ? <img src={safeSource} alt="" aria-hidden="true" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" /> : label}
+function Placeholder({ label, tone = "#d8d2c7", src, assetId, assetUrls, altText, decorative }: {
+  label: string; tone?: string; src?: string; assetId?: string; assetUrls?: Record<string, string>; altText?: string; decorative?: boolean;
+}) {
+  const safeSource = assetId ? assetUrls?.[assetId] : src && /^(https?:\\/\\/|data:image\\/)/i.test(src) ? src : undefined;
+  return <div className="relative grid min-h-20 place-items-center overflow-hidden rounded-sm px-2 text-center text-[10px]" style={{ background: tone }}>
+    {safeSource ? <img src={safeSource} alt={decorative ? "" : (altText?.trim() || label)} loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" /> : <span role="img" aria-label={label}>{label}</span>}
   </div>;
 }
 function Text({ children }: { children?: string }) { return <span>{children ?? ""}</span>; }
