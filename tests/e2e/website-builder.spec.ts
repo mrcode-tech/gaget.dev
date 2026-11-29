@@ -1,4 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
+import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 
 test("builder entry, required project definition, empty canvases, and independent preview", async ({ page }, testInfo) => {
@@ -111,6 +112,105 @@ test("builder workspace remains viewport-contained across mobile, tablet, and de
   }
 });
 
+
+test("complete website journey creates pages, shared elements, local media, progression and verified exports", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/website-builder");
+  await page.getByLabel("Project name").fill("North Studio");
+  await page.getByLabel("Website purpose").fill("Present the studio story, selected work and ways to get in touch.");
+  await page.getByRole("button", { name: /Create my website/ }).click();
+
+  await page.getByRole("button", { name: /Pages/ }).click();
+  await page.getByLabel("New page name").fill("About");
+  await page.getByLabel("New page route").fill("/about");
+  await page.getByLabel("Page starter").selectOption("about");
+  await page.getByRole("button", { name: "Preview starter" }).click();
+  await expect(page.getByRole("dialog", { name: "About page starter" })).toBeVisible();
+  await expect(page.getByText("Story with image", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Create page with this starter" }).click();
+  await expect(page.getByRole("button", { name: "About", exact: true })).toBeVisible();
+
+  await page.getByRole("region", { name: "Desktop website canvas" }).getByRole("button").filter({ hasText: "Less, but considered" }).click();
+  await page.getByLabel("Choose local image").setInputFiles({
+    name: "studio-story.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jV3sAAAAASUVORK5CYII=", "base64"),
+  });
+  await page.getByLabel("Image purpose").fill("A visual that introduces the studio's materials and craft.");
+  await page.getByLabel("Image meaning for Image").selectOption("informative");
+  await page.getByLabel("Alternative text for Image").fill("A close-up of carefully arranged studio materials");
+
+  await page.getByRole("button", { name: /Pages/ }).click();
+  await page.getByRole("button", { name: "Add shared header" }).click();
+  await page.getByRole("button", { name: "Add shared footer" }).click();
+  await expect(page.getByText("Referenced by 2 pages").first()).toBeVisible();
+  await page.getByLabel("Primary action label").fill("Explore the studio");
+  await page.getByLabel("Primary action intent").selectOption("learnMore");
+  await page.getByLabel("Primary action applicability").selectOption("required");
+  await page.getByLabel("Primary action destination type").selectOption("internalPage");
+  await page.getByLabel("Primary action destination page").selectOption({ label: "Home (/)" });
+  await page.getByLabel("Add About to navigation").click();
+
+  const levelButtons = page.locator("nav.space-y-1 button");
+  await expect(levelButtons).toHaveCount(11);
+  for (let index = 0; index < 11; index += 1) {
+    await levelButtons.nth(index).click();
+    await page.getByRole("button", { name: "Complete mission" }).click();
+    await page.getByRole("button", { name: "Complete level" }).click();
+  }
+  await expect(page.getByText("100%", { exact: true }).first()).toBeVisible();
+
+  await page.getByRole("button", { name: /^Review/ }).click();
+  await expect(page.getByRole("button", { name: "Confirm final review" })).toBeEnabled();
+  await page.getByRole("button", { name: "Confirm final review" }).click();
+  await page.getByRole("button", { name: "Export package" }).click();
+  const exportDialog = page.getByRole("dialog", { name: "Review your design package" });
+  await expect(exportDialog).toBeVisible();
+  await expect(exportDialog.getByText("Complete", { exact: true })).toBeVisible();
+  await exportDialog.getByLabel("studio-story.png").check();
+
+  const jsonDownload = await Promise.all([
+    page.waitForEvent("download"),
+    exportDialog.getByRole("button", { name: "Download JSON" }).click(),
+  ]).then(([download]) => download);
+  const jsonPath = await jsonDownload.path();
+  expect(jsonPath).toBeTruthy();
+  const jsonText = await readFile(jsonPath!, "utf8");
+  const blueprint = JSON.parse(jsonText) as {
+    exportStatus: string;
+    pages: Array<{ slug: string; instances: unknown[]; primaryVisitorAction?: { destinationPageId?: string } }>;
+    sharedElements: unknown[];
+    assets: Array<{ originalFileName: string; availability: string }>;
+  };
+  expect(blueprint.exportStatus).toBe("Complete");
+  expect(blueprint.pages).toHaveLength(2);
+  expect(blueprint.pages.find(item => item.slug === "/about")?.instances.length).toBeGreaterThan(0);
+  expect(blueprint.pages.find(item => item.slug === "/about")?.primaryVisitorAction?.destinationPageId).toBeTruthy();
+  expect(blueprint.sharedElements).toHaveLength(2);
+  expect(blueprint.assets.some(asset => asset.originalFileName === "studio-story.png")).toBe(true);
+
+  const markdownDownload = await Promise.all([
+    page.waitForEvent("download"),
+    exportDialog.getByRole("button", { name: "Download Markdown" }).click(),
+  ]).then(([download]) => download);
+  const markdownPath = await markdownDownload.path();
+  const markdown = await readFile(markdownPath!, "utf8");
+  expect(markdown).toContain("## Shared website elements");
+  expect(markdown).toContain("Primary visitor action");
+
+  const zipDownload = await Promise.all([
+    page.waitForEvent("download"),
+    exportDialog.getByRole("button", { name: "Download ZIP package" }).click(),
+  ]).then(([download]) => download);
+  const zipPath = await zipDownload.path();
+  const zip = await readFile(zipPath!);
+  expect(zip.readUInt32LE(0)).toBe(0x04034b50);
+  expect(zip.includes(Buffer.from("manifest.json"))).toBe(true);
+  expect(zip.includes(Buffer.from("project.json"))).toBe(true);
+  expect(zip.includes(Buffer.from("handoff.md"))).toBe(true);
+  expect(zip.includes(Buffer.from("studio-story.png"))).toBe(true);
+  expect(zip.includes(Buffer.from("assets/"))).toBe(true);
+});
 
 test("catalogue comparison and explicit insertion preserve user control", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
